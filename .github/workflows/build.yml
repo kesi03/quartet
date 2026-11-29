@@ -42,6 +42,7 @@ jobs:
         shell: bash
         run: |
           node sdk/tools/vibe-check.mjs sdk/build/quartet.wasm --manifest firmware/quartet/firmware.json
+          mkdir -p out out-midi out-chords
           node sdk/tools/wasmtest.mjs sdk/build/quartet.wasm firmware/quartet/wasmtest.json out/
           node sdk/tools/wasmtest.mjs sdk/build/quartet.wasm firmware/quartet/wasmtest-midi.json out-midi/
           node sdk/tools/wasmtest.mjs sdk/build/quartet.wasm firmware/quartet/wasmtest-chords.json out-chords/
