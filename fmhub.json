@@ -1,0 +1,11 @@
+{
+  "what": "A physical-modelling string quartet for VIBE FM: four bowed-string slots, sixteen voices, fourteen articulations per slot, body formants, FX and sixteen Stravinsky-style chord pads. No samples.",
+  "author": "Kester Simm",
+  "kinds": [
+    "synth"
+  ],
+  "cheat": "https://github.com/kesi03/quartet/blob/main/quartet.cheat.html",
+  "image": "docs/card.png",
+  "color": "#66BB6A",
+  "sounds": "none - all synthesised by four clean-room waveguide bowed-string voices; no samples, impulse responses or STK code are bundled"
+}
