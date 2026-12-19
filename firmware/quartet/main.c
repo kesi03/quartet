@@ -14,6 +14,7 @@
 #include "vibe_gfx.h"
 #include "vibe_dsp.h"
 #include "bowed.h"
+#include "patches.h"
 #include "chords.h"
 #include "demo.h"
 
@@ -39,17 +40,31 @@ enum {
   P_ECHO_MIX, P_ECHO_TIME, P_ECHO_FB,
   /* Appended: one articulation style per slot. */
   P_STYLE0, P_STYLE1, P_STYLE2, P_STYLE3,
+  /* Appended: mixer pan/solo and master pan. */
+  P_SOLO0, P_SOLO1, P_SOLO2, P_SOLO3,
+  P_PAN0, P_PAN1, P_PAN2, P_PAN3,
+  P_MASTER_PAN,
+  /* Appended: per-chair bow/body/vibrato. */
+  P_C_PRESSURE0, P_C_PRESSURE1, P_C_PRESSURE2, P_C_PRESSURE3,
+  P_C_POSITION0, P_C_POSITION1, P_C_POSITION2, P_C_POSITION3,
+  P_C_SPEED0,    P_C_SPEED1,    P_C_SPEED2,    P_C_SPEED3,
+  P_C_ROSIN0,    P_C_ROSIN1,    P_C_ROSIN2,    P_C_ROSIN3,
+  P_C_BODY0,     P_C_BODY1,     P_C_BODY2,     P_C_BODY3,
+  P_C_BRIDGE0,   P_C_BRIDGE1,   P_C_BRIDGE2,   P_C_BRIDGE3,
+  P_C_VRATE0,    P_C_VRATE1,    P_C_VRATE2,    P_C_VRATE3,
+  P_C_VDEPTH0,   P_C_VDEPTH1,   P_C_VDEPTH2,   P_C_VDEPTH3,
+  /* Appended: per-chair FX sends. */
+  P_SEND_REV0, P_SEND_REV1, P_SEND_REV2, P_SEND_REV3,
+  P_SEND_CHO0, P_SEND_CHO1, P_SEND_CHO2, P_SEND_CHO3,
+  P_SEND_DEL0, P_SEND_DEL1, P_SEND_DEL2, P_SEND_DEL3,
+  P_SEND_ECH0, P_SEND_ECH1, P_SEND_ECH2, P_SEND_ECH3,
   P_COUNT
 };
 
-static const char *const PRESET_NAMES[QT_PRESET_COUNT] = {
-  "SOLO VIOLIN", "SECTION VIOLIN", "SOLO VIOLA", "SECTION VIOLA",
-  "SOLO CELLO", "SECTION CELLO", "DOUBLE BASS", "OCTOBASS"
-};
 static const char *const CHAIR_NAMES[QT_CHAIRS] = { "VIOLIN", "VIOLA", "CELLO", "BASS" };
 static const char *const ON_OFF[] = { "OFF", "ON" };
 static const char *const PAD_MODES[] = { "CHORDS", "CTRL" };
-static const char *const KEY_MODES[] = { "SELECT" };
+static const char *const PLAY_MODES[] = { "ONE", "ALL" };
 static const char *const OCTS[] = { "-2", "-1", "0", "+1", "+2" };
 static const char *const STYLE_NAMES[] = {
   "SUST VIB", "SUST PLAIN", "LEGATO", "PORTAMENTO",
@@ -63,7 +78,7 @@ static const char *const STYLE_NAMES[] = {
 
 static const vibe_param PARAMS[P_COUNT] = {
   PV("volume",    "Volume",      0, 1.2f, 0.82f, ""),
-  PE("routing",   "Keyboard",    0, 0, 0, "", 1, KEY_MODES),
+  PE("play_mode", "Play Mode",   0, 1, 0, "", 2, PLAY_MODES),
   PE("chair",     "Chair",       0, 3, 0, "", 4, CHAIR_NAMES),
   PE("octave",    "Octave",      0, 4, 2, "", 5, OCTS),
   PV("transpose", "Transpose", -12, 12, 0, "st"),
@@ -85,10 +100,10 @@ static const vibe_param PARAMS[P_COUNT] = {
   PV("attack",    "Attack",     0.005f, 0.40f, 0.045f, "s"),
   PV("release",   "Release",    0.03f, 1.20f, 0.32f, "s"),
 
-  PE("preset_violin", "Violin Preset", 0, 7, 1, "", 8, PRESET_NAMES),
-  PE("preset_viola",  "Viola Preset",  0, 7, 3, "", 8, PRESET_NAMES),
-  PE("preset_cello",  "Cello Preset",  0, 7, 5, "", 8, PRESET_NAMES),
-  PE("preset_bass",   "Bass Preset",   0, 7, 6, "", 8, PRESET_NAMES),
+  PE("preset_violin", "Violin Patch", 0, QT_PRESETS_PER_BANK - 1, 0, "", QT_PRESETS_PER_BANK, QT_PATCH_NAMES_VIOLIN),
+  PE("preset_viola",  "Viola Patch",  0, QT_PRESETS_PER_BANK - 1, 0, "", QT_PRESETS_PER_BANK, QT_PATCH_NAMES_VIOLA),
+  PE("preset_cello",  "Cello Patch",  0, QT_PRESETS_PER_BANK - 1, 0, "", QT_PRESETS_PER_BANK, QT_PATCH_NAMES_CELLO),
+  PE("preset_bass",   "Bass Patch",   0, QT_PRESETS_PER_BANK - 1, 0, "", QT_PRESETS_PER_BANK, QT_PATCH_NAMES_BASS),
 
   PV("level_violin", "Violin Level", 0, 1, 0.85f, ""),
   PV("level_viola",  "Viola Level",  0, 1, 0.82f, ""),
@@ -121,7 +136,68 @@ static const vibe_param PARAMS[P_COUNT] = {
   PE("style_violin", "Violin Style", 0, 13, 0, "", 14, STYLE_NAMES),
   PE("style_viola",  "Viola Style",  0, 13, 2, "", 14, STYLE_NAMES),
   PE("style_cello",  "Cello Style",  0, 13, 1, "", 14, STYLE_NAMES),
-  PE("style_bass",   "Bass Style",   0, 13, 12, "", 14, STYLE_NAMES)
+  PE("style_bass",   "Bass Style",   0, 13, 12, "", 14, STYLE_NAMES),
+
+  PE("solo_violin", "Solo Violin", 0, 1, 0, "", 2, ON_OFF),
+  PE("solo_viola",  "Solo Viola",  0, 1, 0, "", 2, ON_OFF),
+  PE("solo_cello",  "Solo Cello",  0, 1, 0, "", 2, ON_OFF),
+  PE("solo_bass",   "Solo Bass",   0, 1, 0, "", 2, ON_OFF),
+
+  PV("pan_violin", "Violin Pan", -1.0f, 1.0f, -0.55f, ""),
+  PV("pan_viola",  "Viola Pan",  -1.0f, 1.0f, -0.18f, ""),
+  PV("pan_cello",  "Cello Pan",  -1.0f, 1.0f,  0.18f, ""),
+  PV("pan_bass",   "Bass Pan",   -1.0f, 1.0f,  0.55f, ""),
+  PV("master_pan", "Master Pan", -1.0f, 1.0f,  0.00f, ""),
+
+  PV("vln_pressure","Violin Pressure", 0,1,0.70f,""),
+  PV("vla_pressure","Viola Pressure",  0,1,0.70f,""),
+  PV("cello_pressure","Cello Pressure",0,1,0.72f,""),
+  PV("bass_pressure","Bass Pressure",  0,1,0.74f,""),
+  PV("vln_position","Violin Position", 0,1,0.50f,""),
+  PV("vla_position","Viola Position",  0,1,0.50f,""),
+  PV("cello_position","Cello Position",0,1,0.48f,""),
+  PV("bass_position","Bass Position",  0,1,0.46f,""),
+  PV("vln_speed","Violin Speed", 0,1,0.52f,""),
+  PV("vla_speed","Viola Speed",  0,1,0.50f,""),
+  PV("cello_speed","Cello Speed",0,1,0.48f,""),
+  PV("bass_speed","Bass Speed",  0,1,0.44f,""),
+  PV("vln_rosin","Violin Rosin", 0,1,0.35f,""),
+  PV("vla_rosin","Viola Rosin",  0,1,0.35f,""),
+  PV("cello_rosin","Cello Rosin",0,1,0.33f,""),
+  PV("bass_rosin","Bass Rosin",  0,1,0.30f,""),
+  PV("vln_body","Violin Body", 0,1,0.65f,""),
+  PV("vla_body","Viola Body",  0,1,0.65f,""),
+  PV("cello_body","Cello Body",0,1,0.68f,""),
+  PV("bass_body","Bass Body",  0,1,0.70f,""),
+  PV("vln_bridge","Violin Bridge", 0,1,0.50f,""),
+  PV("vla_bridge","Viola Bridge",  0,1,0.50f,""),
+  PV("cello_bridge","Cello Bridge",0,1,0.52f,""),
+  PV("bass_bridge","Bass Bridge",  0,1,0.55f,""),
+  PV("vln_vib_rate","Violin Vib Rate", 2,9,5.4f,"Hz"),
+  PV("vla_vib_rate","Viola Vib Rate",  2,9,5.1f,"Hz"),
+  PV("cello_vib_rate","Cello Vib Rate",2,9,4.8f,"Hz"),
+  PV("bass_vib_rate","Bass Vib Rate",  2,9,4.2f,"Hz"),
+  PV("vln_vib_depth","Violin Vib Depth", 0,1,0.26f,""),
+  PV("vla_vib_depth","Viola Vib Depth",  0,1,0.24f,""),
+  PV("cello_vib_depth","Cello Vib Depth",0,1,0.22f,""),
+  PV("bass_vib_depth","Bass Vib Depth",  0,1,0.18f,""),
+
+  PV("vln_send_rev","Violin Reverb Send", 0,1,1.0f,""),
+  PV("vla_send_rev","Viola Reverb Send",  0,1,1.0f,""),
+  PV("cello_send_rev","Cello Reverb Send",0,1,1.0f,""),
+  PV("bass_send_rev","Bass Reverb Send",  0,1,1.0f,""),
+  PV("vln_send_cho","Violin Chorus Send", 0,1,1.0f,""),
+  PV("vla_send_cho","Viola Chorus Send",  0,1,1.0f,""),
+  PV("cello_send_cho","Cello Chorus Send",0,1,1.0f,""),
+  PV("bass_send_cho","Bass Chorus Send",  0,1,1.0f,""),
+  PV("vln_send_del","Violin Delay Send",  0,1,1.0f,""),
+  PV("vla_send_del","Viola Delay Send",   0,1,1.0f,""),
+  PV("cello_send_del","Cello Delay Send", 0,1,1.0f,""),
+  PV("bass_send_del","Bass Delay Send",   0,1,1.0f,""),
+  PV("vln_send_ech","Violin Echo Send",   0,1,1.0f,""),
+  PV("vla_send_ech","Viola Echo Send",    0,1,1.0f,""),
+  PV("cello_send_ech","Cello Echo Send",  0,1,1.0f,""),
+  PV("bass_send_ech","Bass Echo Send",    0,1,1.0f,"")
 };
 #undef PV
 #undef PE
@@ -141,7 +217,22 @@ static const char *const GROUPS[P_COUNT] = {
   "FX · CHORUS", "FX · CHORUS", "FX · CHORUS",
   "FX · DELAY", "FX · DELAY", "FX · DELAY",
   "FX · ECHO", "FX · ECHO", "FX · ECHO",
-  "STYLE · SLOT", "STYLE · SLOT", "STYLE · SLOT", "STYLE · SLOT"
+  "STYLE · SLOT", "STYLE · SLOT", "STYLE · SLOT", "STYLE · SLOT",
+  "CHAIRS â¢ SOLOS", "CHAIRS â¢ SOLOS", "CHAIRS â¢ SOLOS", "CHAIRS â¢ SOLOS",
+  "CHAIRS â¢ PANS", "CHAIRS â¢ PANS", "CHAIRS â¢ PANS", "CHAIRS â¢ PANS",
+  "SOUND â¢ VOICE",
+  "BOW â¢ VIOLIN", "BOW â¢ VIOLA", "BOW â¢ CELLO", "BOW â¢ BASS",
+  "BOW â¢ VIOLIN", "BOW â¢ VIOLA", "BOW â¢ CELLO", "BOW â¢ BASS",
+  "BOW â¢ VIOLIN", "BOW â¢ VIOLA", "BOW â¢ CELLO", "BOW â¢ BASS",
+  "BOW â¢ VIOLIN", "BOW â¢ VIOLA", "BOW â¢ CELLO", "BOW â¢ BASS",
+  "BODY â¢ VIOLIN", "BODY â¢ VIOLA", "BODY â¢ CELLO", "BODY â¢ BASS",
+  "BODY â¢ VIOLIN", "BODY â¢ VIOLA", "BODY â¢ CELLO", "BODY â¢ BASS",
+  "VIB â¢ VIOLIN", "VIB â¢ VIOLA", "VIB â¢ CELLO", "VIB â¢ BASS",
+  "VIB â¢ VIOLIN", "VIB â¢ VIOLA", "VIB â¢ CELLO", "VIB â¢ BASS",
+  "SENDS â¢ VIOLIN", "SENDS â¢ VIOLA", "SENDS â¢ CELLO", "SENDS â¢ BASS",
+  "SENDS â¢ VIOLIN", "SENDS â¢ VIOLA", "SENDS â¢ CELLO", "SENDS â¢ BASS",
+  "SENDS â¢ VIOLIN", "SENDS â¢ VIOLA", "SENDS â¢ CELLO", "SENDS â¢ BASS",
+  "SENDS â¢ VIOLIN", "SENDS â¢ VIOLA", "SENDS â¢ CELLO", "SENDS â¢ BASS"
 };
 
 static const vibe_card CARDS[] = {
@@ -165,7 +256,7 @@ static const vibe_card CARDS[] = {
 /* ---- pages ------------------------------------------------------------------ */
 enum {
   UI_SOUND, UI_BOW, UI_BODY, UI_VIB, UI_CHORD, UI_STYLE,
-  UI_CHAIRS, UI_LEVELS, UI_SPACE, UI_FX, UI_DELAY, UI_ECHO,
+  UI_CHAIRS, UI_BANK, UI_LEVELS, UI_SPACE, UI_FX, UI_DELAY, UI_ECHO,
   UI_SYSTEM, UI_N
 };
 static const int PAGE_PARAM[UI_N][4] = {
@@ -176,6 +267,7 @@ static const int PAGE_PARAM[UI_N][4] = {
   { P_PAD_MODE, P_CHORD_DUR, P_CHORD_VEL, P_SELECT },
   { P_STYLE0, P_STYLE1, P_STYLE2, P_STYLE3 },
   { P_SELECT, P_PRESET0, P_LEVEL0, P_MUTE0 },
+  { P_SELECT, P_PRESET0, P_MODE, P_OCTAVE }, /* BANK: browse selected chair patch */
   { P_LEVEL0, P_LEVEL1, P_LEVEL2, P_LEVEL3 },
   { P_ROOM, P_RV_DECAY, P_RV_DAMP, P_VOLUME },
   { P_CHORUS_MIX, P_CHORUS_RATE, P_CHORUS_DEPTH, P_ROOM },
@@ -185,18 +277,19 @@ static const int PAGE_PARAM[UI_N][4] = {
 };
 static const char *const PAGE_NAME[UI_N] = {
   "SOUND", "BOW", "BODY", "VIB", "CHORD", "STYLE", "CHAIRS",
-  "LEVELS", "SPACE", "FX", "DELAY", "ECHO", "SYSTEM"
+  "BANK", "LEVELS", "SPACE", "FX", "DELAY", "ECHO", "SYSTEM"
 };
 static const int MORE_PAGES[] = {
-  UI_CHAIRS, UI_LEVELS, UI_SPACE, UI_FX, UI_DELAY, UI_ECHO, UI_STYLE, UI_SYSTEM
+  UI_CHAIRS, UI_BANK, UI_LEVELS, UI_SPACE, UI_FX, UI_DELAY, UI_ECHO, UI_STYLE, UI_SYSTEM
 };
 static const char *const F_LABELS[6] = { "PAGE", "PRESET", "DEMO", "PREV", "HELP", "PANIC" };
 static const char *const K_LABELS[6] = { "SOUND", "BOW", "BODY", "VIB/CH", "MORE", "FX" };
 
 static const char *const HELP[] = {
-  "KEYS / MIDI", "play only the selected slot, using that slot's style",
+  "KEYS / MIDI", "play all enabled instruments (mute/solo controls which sound)",
   "PADS 1-16", "fire original Stravinsky-style four-part chords",
   "SHIFT + PAD", "shortcuts: slots, presets, demo, mutes, slot select",
+  "BANK PAGE", "40 patches per instrument; browse with F2/F4 or ENC A",
   "STYLE PAGE", "one of 14 bowed-string articulations per slot",
   "FX PAGES", "reverb decay/damp, chorus, delay and echo",
   "PAD 7 + SHIFT", "start or stop the four-part MIDI riff demo",
@@ -230,7 +323,7 @@ static float sr = 48000.0f;
 static int g_params[P_COUNT];
 static float ui_vals[P_COUNT];
 static int ui_page, help, draw_tick, sel_cached;
-static char status[512];
+static char status[1024];
 static int status_len, status_pending;
 static volatile int meter_l, meter_r;
 static int pad_flash[16];
@@ -344,14 +437,64 @@ static void set_param(int id, float v)
   if (id >= 0 && id < P_COUNT) vibe_param_set(id, ui_vals[id]);
 }
 
+static int str_has(const char *s, const char *needle)
+{
+  int i, j;
+  if (!s || !needle || !needle[0]) return 0;
+  for (i = 0; s[i]; i++) {
+    for (j = 0; needle[j]; j++) if (s[i + j] != needle[j]) break;
+    if (!needle[j]) return 1;
+  }
+  return 0;
+}
+
+static void apply_patch_controls(int chair, int idx)
+{
+  const qt_preset *p = qt_bank_preset(chair, idx);
+  const char *name = qt_patch_name(chair, idx);
+  int style = QT_STYLE_SUST_VIB;
+  float attack = 0.045f;
+  float release = 0.32f;
+
+  /* Map patch character into per-chair bow/body/vibrato controls. */
+  set_param(P_C_PRESSURE0 + chair, p->pressure);
+  set_param(P_C_POSITION0 + chair, vd_clamp(0.35f + (p->beta - 0.10f) * 1.5f, 0.0f, 1.0f));
+  set_param(P_C_SPEED0 + chair, vd_clamp(p->bow * 8.0f, 0.0f, 1.0f));
+  set_param(P_C_ROSIN0 + chair, str_has(name, "Sul Tasto") ? 0.22f : (str_has(name, "Bright") ? 0.40f : 0.33f));
+  set_param(P_C_BODY0 + chair, vd_clamp(0.55f + (p->body_r[0] - 0.90f) * 2.0f, 0.0f, 1.0f));
+  set_param(P_C_BRIDGE0 + chair, vd_clamp(0.45f + (p->body_r[1] - 0.86f) * 2.0f, 0.0f, 1.0f));
+  /* Vibrato defaults by instrument size, then shaped by patch name */
+  set_param(P_C_VRATE0 + chair, chair == 0 ? 5.4f : chair == 1 ? 5.1f : chair == 2 ? 4.8f : 4.2f);
+  set_param(P_C_VDEPTH0 + chair, chair == 0 ? 0.26f : chair == 1 ? 0.24f : chair == 2 ? 0.22f : 0.18f);
+
+  if (str_has(name, "Pizz")) { style = QT_STYLE_PIZZICATO; attack = 0.005f; release = 0.18f; set_param(P_C_VDEPTH0 + chair, 0.0f); }
+  else if (str_has(name, "Spicc")) { style = QT_STYLE_SPICCATO; attack = 0.008f; release = 0.12f; }
+  else if (str_has(name, "Stacc")) { style = QT_STYLE_STACCATO; attack = 0.010f; release = 0.10f; }
+  else if (str_has(name, "Trem")) { style = QT_STYLE_TREMOLO; attack = 0.020f; release = 0.20f; }
+  else if (str_has(name, "Sul Tasto")) { style = QT_STYLE_SUL_TASTO; attack = 0.060f; release = 0.35f; set_param(P_C_VDEPTH0 + chair, 0.12f); }
+  else if (str_has(name, "Marc")) { style = QT_STYLE_MARCATO; attack = 0.015f; release = 0.22f; }
+  else if (str_has(name, "Harm")) { style = QT_STYLE_HARMONIC; attack = 0.030f; release = 0.40f; set_param(P_C_VDEPTH0 + chair, 0.10f); }
+  else if (str_has(name, "Legato")) { style = QT_STYLE_LEGATO; attack = 0.030f; release = 0.28f; }
+  else if (str_has(name, "Porta")) { style = QT_STYLE_PORTAMENTO; attack = 0.050f; release = 0.30f; }
+  else if (str_has(name, "Trill")) { style = QT_STYLE_TRILL; attack = 0.020f; release = 0.20f; }
+  else if (str_has(name, "Dark") || str_has(name, "Warm")) { style = QT_STYLE_SUST_VIB; attack = 0.060f; release = 0.38f; }
+  else if (str_has(name, "Bright") || str_has(name, "Power") || str_has(name, "Heroic")) { style = QT_STYLE_SUST_VIB; attack = 0.030f; release = 0.26f; set_param(P_C_BRIDGE0 + chair, vd_clamp(q1000(aget(&g_params[P_C_BRIDGE0 + chair])) + 0.08f, 0.0f, 1.0f)); }
+  else { style = QT_STYLE_SUST_VIB; }
+
+  set_param(P_STYLE0 + chair, (float)style);
+  set_param(P_ATTACK, attack);
+  set_param(P_RELEASE, release);
+}
+
 static void next_preset(int dir)
 {
   int chair = (int)(ui_vals[P_SELECT] + 0.5f);
   int id = P_PRESET0 + chair;
   int n = (int)(ui_vals[id] + 0.5f) + dir;
-  if (n < 0) n = QT_PRESET_COUNT - 1;
-  if (n >= QT_PRESET_COUNT) n = 0;
+  if (n < 0) n = QT_PRESETS_PER_BANK - 1;
+  if (n >= QT_PRESETS_PER_BANK) n = 0;
   set_param(id, (float)n);
+  apply_patch_controls(chair, n);
 }
 
 static void store_state(void)
@@ -370,13 +513,13 @@ static void load_state(void)
   if (n != (int)sizeof buf) return;
   for (i = 0; i < P_COUNT; i++) {
     v = (float)buf[i] * 0.001f;
-    /* Old firmware saved three routing modes; the keyboard is slot-only now. */
-    if (i == P_MODE && v > 0.0f) v = 0.0f;
+    /* Old firmware saved three routing modes (0-2). Map legacy values to ONE/ALL. */
+    if (i == P_MODE && v > 1.0f) v = 1.0f;
     if (v < PARAMS[i].min || v > PARAMS[i].max) return;
   }
   for (i = 0; i < P_COUNT; i++) {
     v = (float)buf[i] * 0.001f;
-    if (i == P_MODE) v = 0.0f;
+    if (i == P_MODE && v > 1.0f) v = 1.0f;
     set_param(i, v);
   }
 }
@@ -394,33 +537,48 @@ static int chair_muted(int c)
 {
   return aget(&g_params[P_MUTE0 + c]) > 500;
 }
+static int chair_soloed(int c)
+{
+  return aget(&g_params[P_SOLO0 + c]) > 500;
+}
+static int any_solo_active(void)
+{
+  int i; for (i = 0; i < QT_CHAIRS; i++) if (chair_soloed(i)) return 1; return 0;
+}
+static int chair_enabled(int c)
+{
+  if (any_solo_active()) return chair_soloed(c);
+  return !chair_muted(c);
+}
 
 static void route_note(int note, int vel, int down)
 {
-  int c = (int)(ui_vals[P_SELECT] + 0.5f);
-  int style;
-  int src = note;
-  if (c < 0) c = 0;
-  if (c >= QT_CHAIRS) c = QT_CHAIRS - 1;
-  style = param_i(P_STYLE0 + c);
-
-  /* Both notes are always released; the second source is harmless if the
-   * style was not DOUBLE STOP when the note was played. */
+  int c;
+  /* Release on all chairs so toggles during a held note don't leave hangs. */
   if (!down) {
     int n2 = note + 7;
     if (n2 > 127) n2 = 127;
-    post(2, note, 0, src, c);
-    post(2, n2, 0, 100000 + note, c);
+    for (c = 0; c < QT_CHAIRS; c++) {
+      int src = note + c * 1000;
+      post(2, note, 0, src, c);
+      post(2, n2, 0, 100000 + note + c * 1000, c);
+    }
     return;
   }
   if (vel < 1) vel = 1;
   if (vel > 127) vel = 127;
-  if (chair_muted(c)) return;
-  post(1, note, vel, src, c);
-  if (style == QT_STYLE_DOUBLE_STOP) {
-    int n2 = note + 7;
-    if (n2 > 127) n2 = 127;
-    post(1, n2, vel, 100000 + note, c);
+  for (c = 0; c < QT_CHAIRS; c++) {
+    int style;
+    int src;
+    if (!chair_enabled(c)) continue; /* mute/solo only */
+    style = param_i(P_STYLE0 + c);
+    src = note + c * 1000; /* unique per chair */
+    post(1, note, vel, src, c);
+    if (style == QT_STYLE_DOUBLE_STOP) {
+      int n2 = note + 7;
+      if (n2 > 127) n2 = 127;
+      post(1, n2, vel, 100000 + note + c * 1000, c);
+    }
   }
 }
 
@@ -558,17 +716,23 @@ static void build_status(void)
   APP(PAGE_NAME[ui_page]);
   APP("\",\"pads\":\"");
   APP(PAD_MODES[param_i(P_PAD_MODE)]);
+  APP("\",\"mode\":\"");
+  APP(PLAY_MODES[param_i(P_MODE)]);
   APP("\",\"voices\":");
   APP(vg_itoa(qt_bowed_voices(), tmp));
   APP(",\"strings\":");
   APP(vg_itoa(qt_bowed_strings(), tmp));
   APP(",\"demo\":");
   APP(__atomic_load_n(&demo_playing, __ATOMIC_ACQUIRE) ? "1" : "0");
+  APP(",\"ml\":");
+  APP(vg_itoa(__atomic_load_n(&meter_l, __ATOMIC_ACQUIRE), tmp));
+  APP(",\"mr\":");
+  APP(vg_itoa(__atomic_load_n(&meter_r, __ATOMIC_ACQUIRE), tmp));
   APP(",\"presets\":[");
   for (i = 0; i < QT_CHAIRS; i++) {
     if (i) APP(",");
     APP("\"");
-    APP(PRESET_NAMES[param_i(P_PRESET0 + i)]);
+    APP(qt_patch_name(i, param_i(P_PRESET0 + i)));
     APP("\"");
   }
   APP("],\"levels\":[");
@@ -595,7 +759,7 @@ void vibe_on_event(const vibe_event *e)
   if (r == VF_CHANGED && id >= 100 && id < 100 + P_COUNT) {
     p = id - 100;
     set_param(p, ui_vals[p]);
-    if (p >= P_PRESET0 && p <= P_PRESET3) pad_flash[p - P_PRESET0] = 6;
+    if (p >= P_PRESET0 && p <= P_PRESET3) { pad_flash[p - P_PRESET0] = 6; apply_patch_controls(p - P_PRESET0, param_i(p)); }
     return;
   }
   if (r != VF_NO) return;
@@ -622,17 +786,27 @@ void vibe_on_event(const vibe_event *e)
           if (e->id == VE_1) p = P_SELECT;
           else p = P_PRESET0 + (int)(ui_vals[P_SELECT] + 0.5f) + (e->id - VE_2);
           if (p > P_PRESET3) p = P_LEVEL0 + (p - P_PRESET3 - 1);
+        } else if (ui_page == UI_BANK) {
+          if (e->id == VE_1) p = P_SELECT;
+          else if (e->id == VE_2) p = P_PRESET0 + (int)(ui_vals[P_SELECT] + 0.5f);
+          else p = PAGE_PARAM[ui_page][e->id - VE_1];
         }
         set_param(p, ui_vals[p] + e->value * (PARAMS[p].steps > 1 ? 1.0f : (PARAMS[p].max - PARAMS[p].min) / 100.0f));
       } else if (e->id == VE_A) {
         next_preset(e->value >= 0 ? 1 : -1);
       } else if (e->id == VE_B) {
         set_page((ui_page + (e->value >= 0 ? 1 : UI_N - 1)) % UI_N);
+      } else if (e->id == VE_DATA) {
+        int c = param_i(P_SELECT) + (e->value >= 0 ? 1 : -1);
+        if (c < 0) c = QT_CHAIRS - 1;
+        if (c >= QT_CHAIRS) c = 0;
+        set_param(P_SELECT, (float)c);
       }
       break;
     case VIBE_EV_PARAM:
       /* The host may send out-of-range automation; never index a table with it. */
       apply_param((int)e->id, (float)e->value);
+      if (e->id >= P_PRESET0 && e->id <= P_PRESET3) apply_patch_controls((int)e->id - P_PRESET0, param_i((int)e->id));
       break;
     case VIBE_EV_EDITOR_DATA:
       handle_editor(vibe_editor_data(), (int)e->value);
@@ -650,15 +824,9 @@ void vibe_on_event(const vibe_event *e)
 static void apply_controls(qt_ctrl *c)
 {
   int i;
+  int any_solo = 0;
   c->volume = q1000(aget(&g_params[P_VOLUME]));
-  c->pressure = q1000(aget(&g_params[P_PRESSURE]));
-  c->position = q1000(aget(&g_params[P_POSITION]));
-  c->speed = q1000(aget(&g_params[P_SPEED]));
-  c->rosin = q1000(aget(&g_params[P_ROSIN]));
-  c->vib_rate = q1000(aget(&g_params[P_VIB_RATE]));
-  c->vib_depth = q1000(aget(&g_params[P_VIB_DEPTH]));
-  c->body = q1000(aget(&g_params[P_BODY]));
-  c->bridge = q1000(aget(&g_params[P_BRIDGE]));
+  c->master_pan = q1000(aget(&g_params[P_MASTER_PAN]));
   c->room = q1000(aget(&g_params[P_ROOM]));
   c->rv_decay = q1000(aget(&g_params[P_RV_DECAY]));
   c->rv_damp = q1000(aget(&g_params[P_RV_DAMP]));
@@ -675,10 +843,27 @@ static void apply_controls(qt_ctrl *c)
   c->unison = q1000(aget(&g_params[P_UNISON]));
   c->attack = q1000(aget(&g_params[P_ATTACK]));
   c->release = q1000(aget(&g_params[P_RELEASE]));
+  for (i = 0; i < QT_CHAIRS; i++) if (aget(&g_params[P_SOLO0 + i]) > 500) any_solo = 1;
   for (i = 0; i < QT_CHAIRS; i++) {
+    int muted = aget(&g_params[P_MUTE0 + i]) > 500;
+    int solo = aget(&g_params[P_SOLO0 + i]) > 500;
+    int on = any_solo ? solo : !muted;
     c->preset[i] = param_i(P_PRESET0 + i);
     c->style[i] = param_i(P_STYLE0 + i);
-    c->level[i] = aget(&g_params[P_MUTE0 + i]) > 500 ? 0.0f : q1000(aget(&g_params[P_LEVEL0 + i]));
+    c->level[i] = on ? q1000(aget(&g_params[P_LEVEL0 + i])) : 0.0f;
+    c->pan[i] = q1000(aget(&g_params[P_PAN0 + i]));
+    c->pressure[i] = q1000(aget(&g_params[P_C_PRESSURE0 + i]));
+    c->position[i] = q1000(aget(&g_params[P_C_POSITION0 + i]));
+    c->speed[i]    = q1000(aget(&g_params[P_C_SPEED0 + i]));
+    c->rosin[i]    = q1000(aget(&g_params[P_C_ROSIN0 + i]));
+    c->body[i]     = q1000(aget(&g_params[P_C_BODY0 + i]));
+    c->bridge[i]   = q1000(aget(&g_params[P_C_BRIDGE0 + i]));
+    c->vib_rate[i] = q1000(aget(&g_params[P_C_VRATE0 + i]));
+    c->vib_depth[i]= q1000(aget(&g_params[P_C_VDEPTH0 + i]));
+    c->send_rev[i] = q1000(aget(&g_params[P_SEND_REV0 + i]));
+    c->send_cho[i] = q1000(aget(&g_params[P_SEND_CHO0 + i]));
+    c->send_del[i] = q1000(aget(&g_params[P_SEND_DEL0 + i]));
+    c->send_ech[i] = q1000(aget(&g_params[P_SEND_ECH0 + i]));
   }
 }
 
@@ -701,7 +886,7 @@ static void play_chord(int pad, int vel, int serial)
     int note = QT_CHORDS[pad].note[i] + off;
     if (note < 0) note = 0;
     if (note > 127) note = 127;
-    if (!chair_muted(i)) qt_bowed_note_on(base + i, note, vel, i);
+    if (chair_enabled(i)) qt_bowed_note_on(base + i, note, vel, i);
   }
 }
 
@@ -786,7 +971,7 @@ static void demo_process(float seconds)
       if (ev->vel > 0) {
         if (demo_active_n < (int)(sizeof demo_active / sizeof demo_active[0]))
           demo_active[demo_active_n++] = ev->id;
-        if (!chair_muted(c)) qt_bowed_note_on(ev->id, note, ev->vel, c);
+        if (chair_enabled(c)) qt_bowed_note_on(ev->id, note, ev->vel, c);
         if (ev->dur > 0.0f && demo_off_n < (int)(sizeof demo_off / sizeof demo_off[0])) {
           demo_off[demo_off_n].t = demo_playhead + ev->dur;
           demo_off[demo_off_n].id = ev->id;
@@ -843,6 +1028,12 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
   chord_process(frames);
   demo_process((float)frames / sr);
   qt_bowed_render(out_l, out_r, frames);
+  {
+    float mp = q1000(aget(&g_params[P_MASTER_PAN]));
+    float lg = mp > 0.0f ? 1.0f - mp : 1.0f;
+    float rg = mp < 0.0f ? 1.0f + mp : 1.0f;
+    for (i = 0; i < frames; i++) { out_l[i] *= lg; out_r[i] *= rg; }
+  }
   for (i = 0; i < frames; i++) {
     float a = out_l[i] < 0 ? -out_l[i] : out_l[i];
     float b = out_r[i] < 0 ? -out_r[i] : out_r[i];
@@ -864,6 +1055,8 @@ static int page_param_for_slot(int slot)
     if (slot == 1 || slot == 2 || slot == 3)
       p = slot == 1 ? P_PRESET0 + sel_cached :
           (slot == 2 ? P_LEVEL0 + sel_cached : P_MUTE0 + sel_cached);
+  } else if (ui_page == UI_BANK) {
+    if (slot == 1) p = P_PRESET0 + sel_cached; /* selected chair's patch */
   }
   return p;
 }
@@ -876,10 +1069,38 @@ static int param_decimals(int id)
   return 0;
 }
 
+static void draw_bank_page(void)
+{
+  int c = (int)(ui_vals[P_SELECT] + 0.5f);
+  int pr = param_i(P_PRESET0 + c);
+  int i;
+  char buf[8];
+  uint32_t col = c == 0 ? C_GOLD : (c == 1 ? C_AVO : (c == 2 ? C_VIOLET : C_BLUE));
+  /* header */
+  vg_text(CHAIR_NAMES[c], 14, 122, VG_SMALL, col, VG_LEFT);
+  vg_text("PATCH BANK  1-40   (ENC B / F2 F4 = browse)", 120, 122, VG_SMALL, C_MUTED, VG_LEFT);
+  vg_text(param_i(P_MODE) == 1 ? "PLAY: ALL" : "PLAY: ONE", 466, 122, VG_SMALL, C_CREAM, VG_RIGHT);
+  /* 4 columns x 10 rows */
+  for (i = 0; i < QT_PRESETS_PER_BANK; i++) {
+    int coln = i / 10;          /* 0..3 */
+    int row = i % 10;           /* 0..9 */
+    int x = 10 + coln * 116;
+    int y = 136 + row * 14;
+    int sel = (i == pr);
+    if (sel) vg_round(x, y - 1, 112, 13, 3, C_PANEL2);
+    vg_itoa(i + 1, buf);
+    vg_text(buf, x + 2, y, VG_SMALL, sel ? col : C_MUTED, VG_LEFT);
+    vg_text(qt_patch_name(c, i), x + 22, y, VG_SMALL, sel ? C_CREAM : C_MUTED, VG_LEFT);
+  }
+  /* make the selected patch name editable by knob 2 via hidden focus */
+  vf_value(100 + P_PRESET0 + c, 10, 120, 460, 150, &ui_vals[P_PRESET0 + c], 0.0f, (float)(QT_PRESETS_PER_BANK - 1), 1.0f);
+}
+
 static void draw_chairs(void)
 {
   int c, i;
   char val[24];
+  int play_all = param_i(P_MODE) == 1;
   for (c = 0; c < QT_CHAIRS; c++) {
     int x = 12 + c * 116;
     int pr = param_i(P_PRESET0 + c);
@@ -887,10 +1108,13 @@ static void draw_chairs(void)
     float lvl = q1000(aget(&g_params[P_LEVEL0 + c]));
     uint32_t col = c == 0 ? C_GOLD : (c == 1 ? C_AVO : (c == 2 ? C_VIOLET : C_BLUE));
     int selected = (int)(ui_vals[P_SELECT] + 0.5f) == c;
+    int will_play = (!mute) && (play_all || selected);
     vg_round(x, 52, 110, 62, 5, selected ? C_PANEL2 : C_PANEL);
     vg_frame(x, 52, 110, 62, selected ? 2 : 1, selected ? col : C_MUTED);
     vg_text(CHAIR_NAMES[c], x + 7, 56, VG_SMALL, mute ? C_RED : col, VG_LEFT);
-    vg_text(PRESET_NAMES[pr], x + 7, 72, VG_SMALL, C_CREAM, VG_LEFT);
+    vg_text(will_play ? (play_all ? "PLAY" : "SEL") : (mute ? "MUTE" : "OFF"), x + 103, 56, VG_SMALL,
+            will_play ? col : C_MUTED, VG_RIGHT);
+    vg_text(qt_patch_name(c, pr), x + 7, 72, VG_SMALL, C_CREAM, VG_LEFT);
     vg_rect(x + 7, 93, 76, 6, C_BG);
     vg_rect(x + 7, 93, (int)(76.0f * (mute ? 0.0f : lvl)), 6, mute ? C_RED : col);
     vg_text(mute ? "MUTE" : vg_ftoa(lvl, 2, val), x + 87, 90, VG_SMALL,
@@ -927,6 +1151,7 @@ void vibe_on_draw(uint16_t *fb)
   vg_text("QUARTET", 14, 4, VG_BIG, C_GOLD, VG_LEFT);
   vg_text("BOWED STRINGS", 16, 30, VG_SMALL, C_MUTED, VG_LEFT);
   vg_text(CHAIR_NAMES[param_i(P_SELECT)], 210, 10, VG_BOLD, C_ACC, VG_LEFT);
+  vg_text(param_i(P_MODE) == 1 ? "PLAY: ALL" : "PLAY: ONE", 320, 12, VG_SMALL, C_MUTED, VG_LEFT);
   vg_text(PAGE_NAME[ui_page], 466, 7, VG_BOLD, C_CREAM, VG_RIGHT);
   playing = __atomic_load_n(&demo_playing, __ATOMIC_ACQUIRE);
   for (i = 0; i < 16; i++) if (pad_flash[i] > 0) flash_pad = i;
@@ -942,27 +1167,31 @@ void vibe_on_draw(uint16_t *fb)
   vf_begin();
   draw_chairs();
 
-  for (i = 0; i < 4; i++) {
-    int y = 124 + i * 40;
-    id = page_param_for_slot(i);
-    vg_round(10, y, 460, 37, 5, i & 1 ? C_PANEL : C_PANEL2);
-    vg_text(PARAMS[id].name, 22, y + 2, VG_SMALL, C_MUTED, VG_LEFT);
-    if (PARAMS[id].steps > 1) {
-      int k = (int)(ui_vals[id] + 0.5f);
-      if (k < 0) k = 0;
-      if (k >= PARAMS[id].steps) k = PARAMS[id].steps - 1;
-      vg_text(PARAMS[id].choices[k], 458, y + 2, VG_MED, C_CREAM, VG_RIGHT);
-    } else {
-      vg_text(vg_ftoa(ui_vals[id], param_decimals(id), val), 458, y + 2,
-              VG_BIG, C_CREAM, VG_RIGHT);
+  if (ui_page == UI_BANK) {
+    draw_bank_page();
+  } else {
+    for (i = 0; i < 4; i++) {
+      int y = 124 + i * 40;
+      id = page_param_for_slot(i);
+      vg_round(10, y, 460, 37, 5, i & 1 ? C_PANEL : C_PANEL2);
+      vg_text(PARAMS[id].name, 22, y + 2, VG_SMALL, C_MUTED, VG_LEFT);
+      if (PARAMS[id].steps > 1) {
+        int k = (int)(ui_vals[id] + 0.5f);
+        if (k < 0) k = 0;
+        if (k >= PARAMS[id].steps) k = PARAMS[id].steps - 1;
+        vg_text(PARAMS[id].choices[k], 458, y + 2, VG_MED, C_CREAM, VG_RIGHT);
+      } else {
+        vg_text(vg_ftoa(ui_vals[id], param_decimals(id), val), 458, y + 2,
+                VG_BIG, C_CREAM, VG_RIGHT);
+      }
+      t = (ui_vals[id] - PARAMS[id].min) / (PARAMS[id].max - PARAMS[id].min);
+      t = vd_clamp(t, 0.0f, 1.0f);
+      vg_rect(22, y + 28, 420, 5, C_BG);
+      vg_rect(22, y + 28, (int)(420.0f * t), 5, C_ACC);
+      vf_value(100 + id, 10, y, 460, 37, &ui_vals[id],
+               PARAMS[id].min, PARAMS[id].max,
+               PARAMS[id].steps > 1 ? 1.0f : (PARAMS[id].max - PARAMS[id].min) / 100.0f);
     }
-    t = (ui_vals[id] - PARAMS[id].min) / (PARAMS[id].max - PARAMS[id].min);
-    t = vd_clamp(t, 0.0f, 1.0f);
-    vg_rect(22, y + 28, 420, 5, C_BG);
-    vg_rect(22, y + 28, (int)(420.0f * t), 5, C_ACC);
-    vf_value(100 + id, 10, y, 460, 37, &ui_vals[id],
-             PARAMS[id].min, PARAMS[id].max,
-             PARAMS[id].steps > 1 ? 1.0f : (PARAMS[id].max - PARAMS[id].min) / 100.0f);
   }
 
   ml = q1000(aget(&meter_l));
@@ -1065,10 +1294,14 @@ void vibe_on_init(float sample_rate)
   for (i = 0; i < QT_CHAIRS; i++) {
     vibe_editor_control(P_PRESET0 + i, VIBE_CTL_MENU);
     vibe_editor_control(P_MUTE0 + i, VIBE_CTL_TOGGLE);
+    vibe_editor_control(P_SOLO0 + i, VIBE_CTL_TOGGLE);
     vibe_editor_control(P_STYLE0 + i, VIBE_CTL_MENU);
+    vibe_editor_control(P_PAN0 + i, VIBE_CTL_BIPOLAR);
   }
+  vibe_editor_control(P_MASTER_PAN, VIBE_CTL_BIPOLAR);
 
-  vibe_param_help(P_SELECT, "Keyboard and MIDI notes play only this slot; pads and the demo still use all four.");
+  vibe_param_help(P_SELECT, "Selects the slot to edit on device/bank page.");
+  vibe_param_help(P_MODE, "Legacy play-mode param (unused). Use mute/solo to control which instruments sound.");
   vibe_param_help(P_PRESSURE, "Bow pressure drives the friction table of the waveguide: more pressure gives a firmer, denser attack.");
   vibe_param_help(P_POSITION, "Bow position along the string. Nearer the bridge is brighter and more resistant.");
   vibe_param_help(P_SPEED, "Bow velocity. Too little gives a thin tone; too much can overdrive the string.");
@@ -1079,7 +1312,7 @@ void vibe_on_init(float sample_rate)
   vibe_param_help(P_BRIDGE, "Bridge resonance emphasis before the body filters.");
   vibe_param_help(P_UNISON, "Number of slightly detuned strings per voice: 1 solo, 2-3 section.");
   vibe_param_help(P_DETUNE, "Cents between the unison strings. A few cents make a section breathe.");
-  vibe_param_help(P_PRESET0, "Eight presets: solo and section violin, viola and cello, double bass and octobass.");
+  vibe_param_help(P_PRESET0, "40 patches for this instrument. Each chair has its own bank of 40 string patches.");
   vibe_param_help(P_LEVEL0, "Per-chair mixer level. SHIFT + pads 9-12 mute a chair without losing its level.");
   vibe_param_help(P_PAD_MODE, "CHORDS: pads fire quartet chords. CTRL: shortcut layout. SHIFT swaps either way.");
   vibe_param_help(P_CHORD_DUR, "How long a pad chord is bowed before the four notes release.");
@@ -1098,6 +1331,8 @@ void vibe_on_init(float sample_rate)
   vibe_param_help(P_ECHO_FB, "Echo feedback: how many bounces you hear.");
   vibe_param_help(P_STYLE0, "Articulation of this slot: bow length, pitch glide, pluck, tremolo and double stops.");
 
+  /* set per-chair bow/body/vib from default patches, then let saved state override */
+  { int c; for (c = 0; c < QT_CHAIRS; c++) apply_patch_controls(c, param_i(P_PRESET0 + c)); }
   load_state();
   vibe_notes(VIBE_NOTES);
   vibe_keys_octave(2);

@@ -11,23 +11,11 @@
 #include "vibe_dsp.h"
 
 /* ---- presets ---------------------------------------------------------------- */
-static const qt_preset PRESETS[QT_PRESET_COUNT] = {
-  /* name             press beta  bow   loop   body f0/f1        radii       gain str det oct */
-  { "SOLO VIOLIN",    0.82f, 0.12f, 0.070f, 0.9960f, { 2750.f, 5200.f }, { 0.93f, 0.88f }, 0.82f, 1, 0.0f,  0 },
-  { "SECTION VIOLIN", 0.78f, 0.13f, 0.062f, 0.9950f, { 2650.f, 4900.f }, { 0.92f, 0.87f }, 0.56f, 3, 6.0f,  0 },
-  { "SOLO VIOLA",     0.84f, 0.13f, 0.064f, 0.9965f, { 1650.f, 3600.f }, { 0.93f, 0.88f }, 0.84f, 1, 0.0f,  0 },
-  { "SECTION VIOLA",  0.80f, 0.14f, 0.058f, 0.9955f, { 1600.f, 3450.f }, { 0.92f, 0.87f }, 0.58f, 3, 5.0f,  0 },
-  { "SOLO CELLO",     0.86f, 0.12f, 0.058f, 0.9970f, {  950.f, 2300.f }, { 0.94f, 0.89f }, 0.88f, 1, 0.0f,  0 },
-  { "SECTION CELLO",  0.82f, 0.13f, 0.052f, 0.9960f, {  900.f, 2200.f }, { 0.93f, 0.88f }, 0.60f, 2, 4.0f,  0 },
-  { "DOUBLE BASS",    0.84f, 0.11f, 0.044f, 0.9975f, {  520.f, 1250.f }, { 0.95f, 0.90f }, 0.92f, 1, 0.0f, -1 },
-  { "OCTOBASS",       0.86f, 0.10f, 0.038f, 0.9980f, {  330.f,  820.f }, { 0.96f, 0.91f }, 0.96f, 1, 0.0f, -2 }
-};
+#include "patches.h"
 
-const qt_preset *qt_preset_at(int i)
+const qt_preset *qt_preset_at(int bank, int i)
 {
-  if (i < 0) i = 0;
-  if (i >= QT_PRESET_COUNT) i = QT_PRESET_COUNT - 1;
-  return &PRESETS[i];
+  return qt_bank_preset(bank, i);
 }
 
 /* ---- fractional delay ------------------------------------------------------- */
@@ -382,14 +370,17 @@ void qt_bowed_init(float sample_rate)
   reverb_init(SR);
   effects_init();
   CTRL.volume = 0.8f;
-  CTRL.pressure = 0.5f;
-  CTRL.position = 0.5f;
-  CTRL.speed = 0.5f;
-  CTRL.rosin = 0.35f;
-  CTRL.vib_rate = 5.2f;
-  CTRL.vib_depth = 0.25f;
-  CTRL.body = 0.65f;
-  CTRL.bridge = 0.5f;
+  CTRL.master_pan = 0.0f;
+  for (i = 0; i < QT_CHAIRS; i++) {
+    CTRL.pressure[i] = 0.5f;
+    CTRL.position[i] = 0.5f;
+    CTRL.speed[i] = 0.5f;
+    CTRL.rosin[i] = 0.35f;
+    CTRL.vib_rate[i] = 5.2f;
+    CTRL.vib_depth[i] = 0.25f;
+    CTRL.body[i] = 0.65f;
+    CTRL.bridge[i] = 0.5f;
+  }
   CTRL.room = 0.35f;
   CTRL.rv_decay = 0.6f;
   CTRL.rv_damp = 0.35f;
@@ -408,11 +399,16 @@ void qt_bowed_init(float sample_rate)
   CTRL.release = 0.28f;
   for (i = 0; i < QT_CHAIRS; i++) {
     CTRL.level[i] = 0.85f;
+    CTRL.pan[i] = (i == 0 ? -0.55f : (i == 1 ? -0.18f : (i == 2 ? 0.18f : 0.55f)));
+    CTRL.send_rev[i] = 1.0f;
+    CTRL.send_cho[i] = 1.0f;
+    CTRL.send_del[i] = 1.0f;
+    CTRL.send_ech[i] = 1.0f;
     CTRL.style[i] = QT_STYLE_SUST_VIB;
     LAST_NOTE[i] = 60;
     LAST_SET[i] = 0;
   }
-  CTRL.preset[0] = 1; CTRL.preset[1] = 3; CTRL.preset[2] = 5; CTRL.preset[3] = 6;
+  CTRL.preset[0] = 0; CTRL.preset[1] = 0; CTRL.preset[2] = 0; CTRL.preset[3] = 0;
 }
 
 void qt_bowed_ctrl(const qt_ctrl *c)
@@ -439,8 +435,8 @@ void qt_bowed_ctrl(const qt_ctrl *c)
 
   for (i = 0; i < QT_VOICES; i++) {
     qt_voice *o = &VOICES[i];
-    const qt_preset *p = qt_preset_at(o->preset);
-    float reson = 8.0f + 10.0f * CTRL.body;
+    const qt_preset *p = qt_preset_at(o->chair, o->preset);
+    float reson = 8.0f + 10.0f * CTRL.body[o->chair];
     bp_set(&o->body1, p->body_f[0], reson, SR);
     bp_set(&o->body2, p->body_f[1], reson * 0.8f, SR);
     bp_set(&o->bridge, p->body_f[1] * 0.65f, 6.4f, SR);
@@ -498,7 +494,7 @@ void qt_bowed_note_on(int source_note, int note, int vel, int chair)
 
   {
     qt_voice *o = &VOICES[pick];
-    const qt_preset *p = qt_preset_at(CTRL.preset[chair]);
+    const qt_preset *p = qt_preset_at(chair, CTRL.preset[chair]);
     int strings = p->strings;
     int s, style = CTRL.style[chair];
     int play_note = note;
@@ -544,22 +540,22 @@ void qt_bowed_note_on(int source_note, int note, int vel, int chair)
 
     o->vel = (float)vel / 127.0f;
     o->gain = p->gain * CTRL.level[chair] * (0.55f + 0.45f * o->vel);
-    o->pan = (chair == 0 ? -0.55f : (chair == 1 ? -0.18f : (chair == 2 ? 0.18f : 0.55f)));
+    o->pan = CTRL.pan[chair];
     o->attack = CTRL.attack;
     o->release = CTRL.release;
-    o->body_mix = CTRL.body * 0.75f;
-    o->bridge_mix = CTRL.bridge;
-    o->pressure = p->pressure;
-    o->beta = p->beta + (CTRL.position - 0.5f) * 0.06f;
-    o->bow = p->bow * (0.60f + 0.50f * CTRL.speed);
+    o->body_mix = CTRL.body[chair] * 0.75f;
+    o->bridge_mix = CTRL.bridge[chair];
+    o->pressure = p->pressure * (0.7f + 0.6f * CTRL.pressure[chair]);
+    o->beta = p->beta + (CTRL.position[chair] - 0.5f) * 0.06f;
+    o->bow = p->bow * (0.60f + 0.50f * CTRL.speed[chair]);
     o->loop_pole = p->loop_pole;
-    o->vib_rate = CTRL.vib_rate;
-    o->vib_depth = CTRL.vib_depth;
-    o->rosin_amt = CTRL.rosin;
+    o->vib_rate = CTRL.vib_rate[chair];
+    o->vib_depth = CTRL.vib_depth[chair];
+    o->rosin_amt = CTRL.rosin[chair];
 
     switch (style) {
     case QT_STYLE_SUST_VIB:
-      o->vib_depth = CTRL.vib_depth * 1.35f;
+      o->vib_depth = CTRL.vib_depth[chair] * 1.35f;
       break;
     case QT_STYLE_SUST_PLAIN:
       o->vib_depth = 0.0f;
@@ -567,11 +563,11 @@ void qt_bowed_note_on(int source_note, int note, int vel, int chair)
     case QT_STYLE_LEGATO:
       o->attack = CTRL.attack * 1.6f;
       o->release = CTRL.release * 1.4f;
-      o->vib_depth = CTRL.vib_depth * 0.8f;
+      o->vib_depth = CTRL.vib_depth[chair] * 0.8f;
       o->bow *= 0.92f;
       break;
     case QT_STYLE_PORTAMENTO:
-      o->vib_depth = CTRL.vib_depth * 0.9f;
+      o->vib_depth = CTRL.vib_depth[chair] * 0.9f;
       o->bow *= 0.96f;
       break;
     case QT_STYLE_STACCATO:
@@ -587,10 +583,10 @@ void qt_bowed_note_on(int source_note, int note, int vel, int chair)
       o->auto_off = 0.11f;
       o->vib_depth = 0.0f;
       o->bow *= 1.05f;
-      o->rosin_amt = 0.35f + 0.45f * CTRL.rosin;
+      o->rosin_amt = 0.35f + 0.45f * CTRL.rosin[chair];
       break;
     case QT_STYLE_TREMOLO:
-      o->vib_depth = CTRL.vib_depth * 0.3f;
+      o->vib_depth = CTRL.vib_depth[chair] * 0.3f;
       o->bow *= 0.9f;
       break;
     case QT_STYLE_PIZZICATO:
@@ -604,38 +600,38 @@ void qt_bowed_note_on(int source_note, int note, int vel, int chair)
       o->bridge_mix *= 0.75f;
       break;
     case QT_STYLE_HARMONIC:
-      o->vib_depth = CTRL.vib_depth * 0.5f;
+      o->vib_depth = CTRL.vib_depth[chair] * 0.5f;
       o->bow *= 0.62f;
       o->body_mix *= 0.45f;
       o->bridge_mix *= 0.35f;
       break;
     case QT_STYLE_TRILL:
-      o->vib_depth = CTRL.vib_depth * 0.4f;
+      o->vib_depth = CTRL.vib_depth[chair] * 0.4f;
       o->bow *= 0.95f;
       break;
     case QT_STYLE_SUL_TASTO:
       o->beta *= 0.45f;
       o->body_mix *= 0.85f;
       o->bridge_mix *= 0.45f;
-      o->vib_depth = CTRL.vib_depth * 0.6f;
+      o->vib_depth = CTRL.vib_depth[chair] * 0.6f;
       o->bow *= 0.9f;
       break;
     case QT_STYLE_SUL_PONT:
       o->beta = o->beta * 2.0f + 0.07f;
       o->body_mix *= 0.7f;
       o->bridge_mix = o->bridge_mix * 1.5f + 0.2f;
-      o->vib_depth = CTRL.vib_depth * 0.3f;
+      o->vib_depth = CTRL.vib_depth[chair] * 0.3f;
       o->bow *= 1.05f;
       break;
     case QT_STYLE_MARCATO:
       o->attack = 0.004f;
       o->release = 0.16f;
       o->pressure = 0.95f;
-      o->vib_depth = CTRL.vib_depth * 0.7f;
+      o->vib_depth = CTRL.vib_depth[chair] * 0.7f;
       o->bow *= 1.45f;
       break;
     case QT_STYLE_DOUBLE_STOP:
-      o->vib_depth = CTRL.vib_depth * 0.7f;
+      o->vib_depth = CTRL.vib_depth[chair] * 0.7f;
       o->bow *= 0.9f;
       break;
     default:
@@ -646,8 +642,8 @@ void qt_bowed_note_on(int source_note, int note, int vel, int chair)
     if (o->vib_depth < 0.0f) o->vib_depth = 0.0f;
     if (o->vib_depth > 1.2f) o->vib_depth = 1.2f;
     if (o->bridge_mix > 1.2f) o->bridge_mix = 1.2f;
-    bp_set(&o->body1, p->body_f[0], 8.0f + 10.0f * CTRL.body, SR);
-    bp_set(&o->body2, p->body_f[1], 6.4f + 8.0f * CTRL.body, SR);
+    bp_set(&o->body1, p->body_f[0], 8.0f + 10.0f * CTRL.body[chair], SR);
+    bp_set(&o->body2, p->body_f[1], 6.4f + 8.0f * CTRL.body[chair], SR);
     bp_set(&o->bridge, p->body_f[1] * 0.65f, 6.4f, SR);
 
     for (s = 0; s < QT_STRINGS; s++) {
@@ -734,6 +730,11 @@ void qt_bowed_render(float *out_l, float *out_r, int n)
 
   for (frame = 0; frame < n; frame++) {
     float mix_l = 0.0f, mix_r = 0.0f;
+    float send_rev_l = 0.0f, send_rev_r = 0.0f;
+    float send_cho_l = 0.0f, send_cho_r = 0.0f;
+    float send_del_l = 0.0f, send_del_r = 0.0f;
+    float send_ech_l = 0.0f, send_ech_r = 0.0f;
+    float rev_bus_l = 0.0f, rev_bus_r = 0.0f;
     for (v = 0; v < QT_VOICES; v++) {
       qt_voice *o = &VOICES[v];
       float raw = 0.0f, bridge_out, body_out, sample, env, trem = 1.0f;
@@ -840,38 +841,56 @@ void qt_bowed_render(float *out_l, float *out_r, int n)
              + body_out * o->body_mix * 0.55f
              + bridge_out * o->bridge_mix * 0.30f;
       sample *= o->gain * env * 0.55f * trem;
-      mix_l += sample * (0.5f - 0.5f * o->pan);
-      mix_r += sample * (0.5f + 0.5f * o->pan);
+      {
+        float vl = sample * (0.5f - 0.5f * o->pan);
+        float vr = sample * (0.5f + 0.5f * o->pan);
+        mix_l += vl;
+        mix_r += vr;
+        /* per-channel sends (post-fader voice contribution) */
+        send_rev_l += vl * CTRL.send_rev[o->chair];
+        send_rev_r += vr * CTRL.send_rev[o->chair];
+        send_cho_l += vl * CTRL.send_cho[o->chair];
+        send_cho_r += vr * CTRL.send_cho[o->chair];
+        send_del_l += vl * CTRL.send_del[o->chair];
+        send_del_r += vr * CTRL.send_del[o->chair];
+        send_ech_l += vl * CTRL.send_ech[o->chair];
+        send_ech_r += vr * CTRL.send_ech[o->chair];
+      }
     }
 
     mix_l *= MASTER * 12.0f;
     mix_r *= MASTER * 12.0f;
+    send_rev_l *= MASTER * 12.0f; send_rev_r *= MASTER * 12.0f;
+    send_cho_l *= MASTER * 12.0f; send_cho_r *= MASTER * 12.0f;
+    send_del_l *= MASTER * 12.0f; send_del_r *= MASTER * 12.0f;
+    send_ech_l *= MASTER * 12.0f; send_ech_r *= MASTER * 12.0f;
 
-    /* Chorus, delay and echo are fixed-memory sends from the dry quartet mix.
-     * Ticking them even while muted keeps their buffers fresh on enable. */
+    /* FX are fed by per-channel sends and scaled by master returns. */
     {
-      float dry_l = mix_l, dry_r = mix_r;
-      float cl = chorus_tick(&CH[0], dry_l, dt);
-      float cr = chorus_tick(&CH[1], dry_r, dt);
-      float dl = delay_tick(&DL[0], dry_l, DL_LEN);
-      float dr = delay_tick(&DL[1], dry_r, DL_LEN);
-      float el = echo_tick(&EC[0], dry_l, EC_LEN);
-      float er = echo_tick(&EC[1], dry_r, EC_LEN);
+      float cl = chorus_tick(&CH[0], send_cho_l, dt);
+      float cr = chorus_tick(&CH[1], send_cho_r, dt);
+      float dl = delay_tick(&DL[0], send_del_l, DL_LEN);
+      float dr = delay_tick(&DL[1], send_del_r, DL_LEN);
+      float el = echo_tick(&EC[0], send_ech_l, EC_LEN);
+      float er = echo_tick(&EC[1], send_ech_r, EC_LEN);
 
-      mix_l += (cl * 0.82f + cr * 0.18f - dry_l) * CH_MIX;
-      mix_r += (cr * 0.82f + cl * 0.18f - dry_r) * CH_MIX;
+      mix_l += (cl * 0.82f + cr * 0.18f - send_cho_l) * CH_MIX;
+      mix_r += (cr * 0.82f + cl * 0.18f - send_cho_r) * CH_MIX;
       mix_l += dl * DL_MIX;
       mix_r += dr * DL_MIX;
       mix_l += el * EC_MIX;
       mix_r += er * EC_MIX;
+      /* reverb is fed from its own send bus (handled below) */
+      rev_bus_l = send_rev_l;
+      rev_bus_r = send_rev_r;
     }
 
     if (RV_WET > 0.001f) {
       float wl = 0.0f, wr = 0.0f, yl, yr, send = RV_WET * 0.22f;
       int i;
       for (i = 0; i < QT_RV_COMBS; i++) {
-        wl += comb_tick(&REV.c[i], mix_l * send, 0);
-        wr += comb_tick(&REV.c[i], mix_r * send, 17);
+        wl += comb_tick(&REV.c[i], rev_bus_l * send, 0);
+        wr += comb_tick(&REV.c[i], rev_bus_r * send, 17);
       }
       yl = wl;
       yr = wr;

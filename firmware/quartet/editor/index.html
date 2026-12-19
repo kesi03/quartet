@@ -6,123 +6,451 @@
 <title>QUARTET</title>
 <script src="vibe-editor.js"></script>
 <style>
-  :root { color-scheme: dark; }
-  body { margin:0; padding:20px; background:var(--vibe-bg,#100d16); color:var(--vibe-fg,#fff0d8);
-         font:14px var(--vibe-font,system-ui,sans-serif); }
-  h1 { font-size:26px; margin:0 0 4px; color:var(--vibe-accent,#e8a33b); letter-spacing:.12em; }
-  p.sub { color:var(--vibe-muted,#9c93a8); margin:0 0 18px; }
-  .wrap { display:grid; grid-template-columns:minmax(320px,1fr) minmax(320px,1.1fr); gap:18px; }
-  .card { background:var(--vibe-panel,#211a2c); border:1px solid var(--vibe-line,#3b3048);
-          border-radius:10px; padding:14px; }
-  .card h2 { font-size:12px; letter-spacing:.18em; color:var(--vibe-muted,#9c93a8);
-             margin:0 0 12px; font-weight:600; }
-  .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
-  .pad { aspect-ratio:1.45; border-radius:8px; border:1px solid var(--vibe-line,#3b3048);
-         background:#2e2540; color:var(--vibe-fg,#fff0d8); cursor:pointer; font-size:11px;
-         display:flex; align-items:center; justify-content:center; text-align:center; padding:4px; }
-  .pad:hover { border-color:var(--vibe-accent,#e8a33b); }
-  .pad.hit { background:var(--vibe-accent,#e8a33b); color:#100d16; }
-  .row { display:grid; grid-template-columns:130px 1fr 58px; align-items:center; gap:10px; margin:9px 0; }
-  .row label { color:var(--vibe-muted,#9c93a8); font-size:12px; }
-  input[type=range] { width:100%; accent-color:var(--vibe-accent,#e8a33b); }
-  .val { text-align:right; font-variant-numeric:tabular-nums; color:var(--vibe-fg,#fff0d8); }
-  .btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
-  button.act { background:#2e2540; color:var(--vibe-fg,#fff0d8); border:1px solid var(--vibe-line,#3b3048);
-               border-radius:6px; padding:7px 11px; cursor:pointer; }
-  button.act:hover { border-color:var(--vibe-accent,#e8a33b); }
-  .status { margin-top:14px; color:var(--vibe-muted,#9c93a8); font-size:12px; min-height:18px; }
-  @media (max-width:760px) { .wrap { grid-template-columns:1fr; } }
+  :root { color-scheme: dark; --bg:#100d16; --panel:#1c1625; --line:#3b3048; --muted:#9c93a8; --fg:#fff0d8; --gold:#e8a33b; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:12px/1.3 system-ui,-apple-system,Segoe UI,sans-serif;}
+  .banner{padding:12px 16px 8px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#1d1628,#100d16);}
+  .banner h1{margin:0;font-size:28px;letter-spacing:.18em;color:var(--gold)}
+  .banner .sub{color:var(--muted);margin-top:3px;font-size:11px}
+  .tabs{display:flex;gap:6px;padding:8px 10px 0;border-bottom:1px solid var(--line);background:#15101d;position:sticky;top:0;z-index:5}
+  .tab{background:#2a2135;color:#b9aec4;border:1px solid var(--line);border-bottom:none;padding:8px 14px;border-radius:8px 8px 0 0;cursor:pointer;font-weight:600}
+  .tab.on{background:#211a2c;color:var(--fg);border-color:var(--gold)}
+  .view{display:none;padding:10px 10px 18px}.view.on{display:block}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
+  .panel h2{margin:0 0 8px;font-size:10px;letter-spacing:.16em;color:var(--muted);font-weight:700}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .btn{background:#2e2540;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer;font-size:11px}
+  .btn:hover{border-color:var(--gold)} .btn.on{border-color:var(--gold);color:var(--gold);background:#3a2a1a}
+  .btn.small{padding:4px 6px;font-size:10px;min-width:42px}
+  .pill{color:var(--muted);font-size:11px}
+  select{width:100%;background:#2a2135;color:var(--fg);border:1px solid var(--line);border-radius:5px;padding:4px;font-size:10px;min-width:0}
+  /* 5 channels one row */
+  .mixer{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;align-items:stretch}
+  .strip{background:#18121f;border:1px solid var(--line);border-radius:8px;padding:6px 4px;min-width:0;overflow:hidden}
+  .strip.master{background:#221a1b;border-color:#6a4a2a}
+  .strip h3{margin:0 0 4px;font-size:11px;letter-spacing:.05em;display:flex;justify-content:space-between;align-items:center;gap:4px}
+  .subname{color:var(--muted);font-size:9px;margin-bottom:6px;min-height:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .section{margin-top:7px;padding-top:6px;border-top:1px solid #332a40}
+  .section h4{margin:0 0 5px;font-size:9px;color:#b9aec4;letter-spacing:.1em;text-align:center}
+  .kgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+  .kcol{display:flex;flex-direction:column;align-items:center;min-width:0}
+  .kcol label{font-size:8px;color:var(--muted);margin-bottom:2px;text-align:center;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .kcol output{font-size:8px;color:var(--fg);margin-top:2px;font-variant-numeric:tabular-nums;min-height:10px;text-align:center;white-space:nowrap}
+  .knob{--rot:-135deg;width:30px;height:30px;border-radius:50%;position:relative;cursor:ns-resize;flex:none;
+    background:radial-gradient(circle at 35% 30%,#4a4058,#1a1522 70%);border:2px solid #5a4f68;box-shadow:0 2px 5px rgba(0,0,0,.45)}
+  .knob::before{content:"";position:absolute;inset:3px;border-radius:50%;border:2px solid #2e2638}
+  .knob i{position:absolute;left:50%;bottom:50%;width:2px;height:36%;border-radius:2px;background:#fff;transform-origin:50% 100%;transform:translateX(-50%) rotate(var(--rot));box-shadow:0 0 2px rgba(0,0,0,.8)}
+  .knob.big{width:30px;height:30px}
+  .toggles{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
+  .fxgrid{display:grid;grid-template-columns:repeat(4,minmax(200px,1fr));gap:12px}
+  .fxunit{background:#18121f;border:1px solid var(--line);border-radius:10px;padding:12px}
+  .fxunit h3{margin:0 0 4px;font-size:14px;color:var(--gold)}
+  .fxunit .desc{color:var(--muted);font-size:11px;margin-bottom:10px;min-height:24px}
+  .chords{display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:10px}
+  .chord{background:#2e2540;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:14px 10px;cursor:pointer;min-height:68px;text-align:center}
+  .chord:hover{border-color:var(--gold)} .chord.hit{background:var(--gold);color:#100d16}
+  .chord small{display:block;color:var(--muted);margin-bottom:6px} .chord.hit small{color:#3a2a10}
+  .piano-wrap{margin-top:12px}
+  .piano{position:relative;height:130px;user-select:none;touch-action:none;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#0f0b14}
+  .white{position:relative;float:left;height:100%;background:#f4efe6;border:1px solid #8a7f72;border-top:none;border-bottom-left-radius:5px;border-bottom-right-radius:5px;cursor:pointer}
+  .white.down{background:#f0c36a}
+  .white label{position:absolute;bottom:6px;left:0;right:0;text-align:center;font-size:9px;color:#6a625a;pointer-events:none}
+  .black{position:absolute;top:0;height:62%;width:calc(100% / 34);background:#1b1820;border:1px solid #000;border-bottom-left-radius:4px;border-bottom-right-radius:4px;z-index:2;cursor:pointer;transform:translateX(-50%)}
+  .black.down{background:var(--gold)}
+  .status{margin-top:8px;color:var(--muted);font-size:11px;min-height:16px}
+  @media (max-width:900px){.mixer{grid-template-columns:repeat(5,minmax(120px,1fr));overflow-x:auto;}.fxgrid{grid-template-columns:repeat(2,minmax(200px,1fr));}}
+  @media (max-width:700px){.fxgrid,.chords{grid-template-columns:1fr;}}
 </style>
 </head>
 <body>
-  <h1>QUARTET</h1>
-  <p class="sub">Bowed-string quartet · 14 articulation styles · reverb, chorus, delay and echo · pads 1–16 fire original Stravinsky-style chords.</p>
-  <div class="wrap">
-    <div class="card">
-      <h2>CHORD PADS</h2>
-      <div class="grid" id="pads"></div>
-      <div class="btns">
-        <button class="act" data-cmd="23">DEMO</button>
-        <button class="act" data-cmd="22">PANIC</button>
-        <button class="act" data-cmd="24">NEXT PRESET</button>
-        <button class="act" data-cmd="25">PREV PRESET</button>
-        <button class="act" data-cmd="27">NEXT SLOT</button>
-        <button class="act" data-cmd="29">FX PAGE</button>
-        <button class="act" data-cmd="2a">STYLE PAGE</button>
-        <button class="act" data-cmd="26">PAGE</button>
-        <button class="act" data-cmd="21">SAVE</button>
+  <div class="banner">
+    <h1>QUARTET</h1>
+    <div class="sub">Four bowed-string instruments &bull; 40 patches per instrument &bull; mute/solo &bull; per-instrument bow/body/vibrato</div>
+  </div>
+  <div class="tabs">
+    <button class="tab on" data-view="mixer">Mixer</button>
+    <button class="tab" data-view="effects">Effects</button>
+    <button class="tab" data-view="tabs">Tabs</button>
+  </div>
+
+  <div class="view on" id="view-mixer">
+    <div class="mixer" id="mixer"></div>
+
+    <div class="panel" style="margin-top:10px;">
+      <div class="row">
+        <span class="pill">Selected slot:</span>
+        <select id="chairSelect" style="width:auto;min-width:120px;"></select>
+        <span class="pill" style="margin-left:10px;">Sound rule: muted = off. If any solo is on, only soloed instruments play.</span>
+        <span style="flex:1"></span>
+        <button class="btn" id="demoBtn">DEMO</button>
+        <button class="btn" id="panicBtn">PANIC</button>
       </div>
-      <div class="status" id="status">waiting for the firmware…</div>
+      <div class="status" id="status">waiting for firmware...</div>
     </div>
-    <div class="card">
-      <h2>CONTROLS</h2>
-      <div id="sliders"></div>
+
+    <div class="panel piano-wrap">
+      <h2>PIANO &mdash; plays enabled instruments (mute/solo)</h2>
+      <div class="piano" id="piano"></div>
+      <div class="pill" style="margin-top:8px;">Click/drag keys or use computer keys ZSXDCVGBHNJM / Q2W3ER5T6Y7U. Arrow keys shift octave.</div>
     </div>
   </div>
+
+  <div class="view" id="view-effects">
+    <div class="panel" style="margin-bottom:12px;">
+      <h2>EFFECTS (SENDS / RETURNS)</h2>
+      <div class="pill">Room/Chorus/Delay/Echo mix are sends; decay/damp/time/feedback/depth shape returns.</div>
+    </div>
+    <div class="fxgrid" id="fxGrid"></div>
+  </div>
+
+  <div class="view" id="view-tabs">
+    <div class="panel">
+      <h2>CHORD TABS / PADS</h2>
+      <div class="pill" style="margin-bottom:12px;">Original Stravinsky-style quartet chords. Each pad voices all four instruments (respecting mute/solo).</div>
+      <div class="chords" id="chords"></div>
+      <div class="row" style="margin-top:14px;">
+        <div class="kcol" style="min-width:120px"><label>Chord Hold</label><div id="chordDurKnob"></div><output id="chordDurVal"></output></div>
+        <div class="kcol" style="min-width:120px"><label>Chord Accent</label><div id="chordVelKnob"></div><output id="chordVelVal"></output></div>
+      </div>
+    </div>
+  </div>
+
 <script>
 (async () => {
   await vibe.ready;
-  const names = ["BITONAL C","DIM SEVENTH","G7 SHARP NINE","ALTERED A",
-                 "ELEVENTH C","POLY D","OCTATONIC E","B TRITONE",
-                 "F SPLIT","C SHARP BITE","BB / C SHARP","AB POLYCHORD",
-                 "E / F CLUSTER","D DIM STACK","B / C SEMITONE","C DIM POLY"];
-  const pads = document.getElementById('pads');
-  names.forEach((name, i) => {
-    const b = document.createElement('button');
-    b.className = 'pad'; b.textContent = (i + 1) + ' · ' + name;
-    b.onclick = () => {
-      vibe.send([0x28, i]);
-      b.classList.add('hit');
-      setTimeout(() => b.classList.remove('hit'), 180);
+  const $ = (id) => document.getElementById(id);
+  const byId = (id) => vibe.byId(id);
+  const vget = (id) => { const p = byId(id); return p ? vibe.values[p.i] : 0; };
+  const vset = (id, v) => { const p = byId(id); if (p) vibe.set(p.i, v); };
+
+  document.querySelectorAll('.tab').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on', b===btn));
+      document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on', v.id === 'view-' + btn.dataset.view));
     };
-    pads.appendChild(b);
   });
 
-  document.querySelectorAll('button.act').forEach(b => {
-    b.onclick = () => vibe.send([parseInt(b.dataset.cmd, 16)]);
-  });
-
-  const shown = [
-    'chair','volume','pressure','position','speed','rosin',
-    'vib_rate','vib_depth','body','bridge','room','detune','unison',
-    'rv_decay','rv_damp','chorus_mix','chorus_rate','chorus_depth',
-    'delay_mix','delay_time','delay_fb','echo_mix','echo_time','echo_fb',
-    'style_violin','style_viola','style_cello','style_bass',
-    'pad_mode','chord_dur','chord_vel'
-  ];
-  const sliders = document.getElementById('sliders');
-  const rows = [];
-  for (const id of shown) {
-    const p = vibe.byId(id);
-    if (!p) continue;
-    const row = document.createElement('div'); row.className = 'row';
-    const lab = document.createElement('label'); lab.textContent = p.name;
-    const inp = document.createElement('input'); inp.type = 'range';
-    inp.min = p.min; inp.max = p.max; inp.step = p.steps > 1 ? 1 : (p.max - p.min) / 200;
-    const val = document.createElement('span'); val.className = 'val';
-    inp.oninput = () => vibe.set(p.i, parseFloat(inp.value));
-    row.append(lab, inp, val); sliders.appendChild(row);
-    rows.push({ p, inp, val });
+  function fmtVal(p, v){
+    if (p.choices && p.steps>1) { const k=Math.max(0,Math.min(p.steps-1, Math.round(v-p.min))); return p.choices[k]; }
+    if (Math.abs(p.max-p.min) <= 3) return Number(v).toFixed(2);
+    if (Math.abs(p.max-p.min) <= 20) return Number(v).toFixed(1);
+    return String(Math.round(v));
   }
-  const paint = () => {
-    for (const r of rows) {
-      const v = vibe.values[r.p.i];
-      r.inp.value = v;
-      r.val.textContent = r.p.choices && r.p.steps > 1
-        ? r.p.choices[Math.round(v)] : Number(v).toFixed(2);
+  const knobs = [];
+
+  function makeKnob(parent, id, label, fmt, big) {
+    const p = byId(id); if (!p) return null;
+    const col = document.createElement('div'); col.className='kcol';
+    const lab = document.createElement('label'); lab.textContent = label || p.name;
+    const knob = document.createElement('div'); knob.className = 'knob' + (big ? ' big' : '');
+    const ptr = document.createElement('i'); knob.append(ptr);
+    const out = document.createElement('output');
+    col.append(lab, knob, out); parent.append(col);
+    function setRot(v){
+      const t = (v - p.min) / (p.max - p.min || 1);
+      const ang = -135 + Math.max(0,Math.min(1,t)) * 270;
+      knob.style.setProperty('--rot', ang + 'deg');
+      out.textContent = fmt ? fmt(v,p) : fmtVal(p,v);
     }
-  };
+    function setVal(v){
+      v = Math.max(p.min, Math.min(p.max, v));
+      if (p.steps > 1) v = Math.round(v);
+      vset(id, v); setRot(v);
+    }
+    let drag = null;
+    knob.addEventListener('pointerdown', (e)=>{ e.preventDefault(); knob.setPointerCapture(e.pointerId); drag = {y:e.clientY, v:vget(id)}; });
+    knob.addEventListener('pointermove', (e)=>{
+      if (!drag) return;
+      const dy = drag.y - e.clientY;
+      const range = p.max - p.min;
+      const step = p.steps > 1 ? 1 : range / 200;
+      setVal(drag.v + dy * step * (e.shiftKey ? 0.2 : 1));
+    });
+    const end = ()=>{ drag=null; };
+    knob.addEventListener('pointerup', end); knob.addEventListener('pointercancel', end);
+    knob.addEventListener('dblclick', ()=> setVal(p.def));
+    const obj = {p, setRot, isKnob:true}; knobs.push(obj); setRot(vget(id)); return obj;
+  }
+
+  function makeSelect(parent, id, label, opts) {
+    const p = byId(id); if (!p) return null;
+    const wrap = document.createElement('div'); wrap.style.marginBottom='5px';
+    if (label) { const l=document.createElement('div'); l.className='pill'; l.style.marginBottom='3px'; l.style.fontSize='8px'; l.style.textAlign='center'; l.textContent=label; wrap.append(l); }
+    const sel = document.createElement('select');
+    const names = opts || p.choices || [];
+    names.forEach((name,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=(opts?name:((i+1)+'. '+name)); sel.append(o); });
+    sel.onchange = () => vset(id, Number(sel.value));
+    wrap.append(sel); parent.append(wrap);
+    const obj = {p, sel, isSelect:true}; knobs.push(obj); return obj;
+  }
+
+  const chairP = byId('chair');
+  for (let i=0;i<chairP.choices.length;i++){ const o=document.createElement('option'); o.value=i; o.textContent=chairP.choices[i]; $('chairSelect').append(o); }
+  $('chairSelect').onchange = () => { vset('chair', Number($('chairSelect').value)); };
+  $('demoBtn').onclick = () => vibe.send([0x23]);
+  $('panicBtn').onclick = () => vibe.send([0x22]);
+
+  const instruments = [
+    { name:'VIOLIN', icon:'violin.png', color:'#e8a33b', preset:'preset_violin', level:'level_violin', pan:'pan_violin', mute:'mute_violin', solo:'solo_violin', style:'style_violin', pressure:'vln_pressure', position:'vln_position', speed:'vln_speed', rosin:'vln_rosin', body:'vln_body', bridge:'vln_bridge', vrate:'vln_vib_rate', vdepth:'vln_vib_depth', send_rev:'vln_send_rev', send_cho:'vln_send_cho', send_del:'vln_send_del', send_ech:'vln_send_ech' },
+    { name:'VIOLA',  icon:'viola.png', color:'#a8d46a', preset:'preset_viola',  level:'level_viola',  pan:'pan_viola',  mute:'mute_viola',  solo:'solo_viola',  style:'style_viola',  pressure:'vla_pressure', position:'vla_position', speed:'vla_speed', rosin:'vla_rosin', body:'vla_body', bridge:'vla_bridge', vrate:'vla_vib_rate', vdepth:'vla_vib_depth', send_rev:'vla_send_rev', send_cho:'vla_send_cho', send_del:'vla_send_del', send_ech:'vla_send_ech' },
+    { name:'CELLO',  icon:'cello.png', color:'#b58cff', preset:'preset_cello',  level:'level_cello',  pan:'pan_cello',  mute:'mute_cello',  solo:'solo_cello',  style:'style_cello', pressure:'cello_pressure', position:'cello_position', speed:'cello_speed', rosin:'cello_rosin', body:'cello_body', bridge:'cello_bridge', vrate:'cello_vib_rate', vdepth:'cello_vib_depth', send_rev:'cello_send_rev', send_cho:'cello_send_cho', send_del:'cello_send_del', send_ech:'cello_send_ech' },
+    { name:'BASS',   icon:'double-bass.png', color:'#6ea8ff', preset:'preset_bass',   level:'level_bass',   pan:'pan_bass',   mute:'mute_bass',   solo:'solo_bass',   style:'style_bass',   pressure:'bass_pressure', position:'bass_position', speed:'bass_speed', rosin:'bass_rosin', body:'bass_body', bridge:'bass_bridge', vrate:'bass_vib_rate', vdepth:'bass_vib_depth', send_rev:'bass_send_rev', send_cho:'bass_send_cho', send_del:'bass_send_del', send_ech:'bass_send_ech' },
+  ];
+
+  const mixer = $('mixer');
+  instruments.forEach((inst, idx) => {
+    const strip = document.createElement('div'); strip.className='strip';
+    strip.innerHTML = `<h3 style="color:${inst.color}"><span>${inst.name}</span><span style="font-size:8px;color:#9c93a8">CH ${idx+1}</span></h3>
+      <div style="display:flex;justify-content:center;margin:2px 0 4px;"><img src="icons/${inst.icon}" alt="${inst.name}" style="width:42px;height:42px;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6));"></div>`;
+    const sub = document.createElement('div'); sub.className='subname'; sub.id='sub-'+idx; strip.append(sub);
+
+    makeSelect(strip, inst.preset, 'PATCH (40)');
+
+    const meters = document.createElement('div');
+    meters.style.margin = '2px 2px 6px';
+    meters.innerHTML = `
+      <div style="display:flex;align-items:center;gap:4px;margin-bottom:4px;">
+        <span style="font-size:8px;color:#9c93a8;width:18px;">VOL</span>
+        <div style="flex:1;height:6px;background:#120e18;border:1px solid #3b3048;border-radius:3px;overflow:hidden;">
+          <i id="vol-${idx}" style="display:block;height:100%;width:0%;background:${inst.color};"></i>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:4px;">
+        <span style="font-size:8px;color:#9c93a8;width:18px;">PAN</span>
+        <div style="flex:1;height:6px;background:#120e18;border:1px solid #3b3048;border-radius:3px;position:relative;">
+          <div style="position:absolute;left:50%;top:-1px;bottom:-1px;width:1px;background:#6a6075;"></div>
+          <i id="pan-${idx}" style="position:absolute;top:0;bottom:0;width:20%;left:40%;background:${inst.color};border-radius:2px;"></i>
+        </div>
+      </div>`;
+    strip.append(meters);
+
+    const top = document.createElement('div'); top.className='kgrid'; strip.append(top);
+    makeKnob(top, inst.level, 'Volume', (v)=>Math.round(v*100)+'%', true);
+    makeKnob(top, inst.pan, 'Pan', (v)=> (v<-0.01?('L'+Math.round(Math.abs(v)*100)):(v>0.01?('R'+Math.round(v*100)):'C')), true);
+
+    const tog = document.createElement('div'); tog.className='section'; tog.innerHTML='<h4>MUTE / SOLO</h4>';
+    const row = document.createElement('div'); row.className='toggles';
+    const mBtn=document.createElement('button'); mBtn.className='btn small'; mBtn.textContent='MUTE';
+    const sBtn=document.createElement('button'); sBtn.className='btn small'; sBtn.textContent='SOLO';
+    mBtn.onclick=()=>{ vset(inst.mute, Math.round(vget(inst.mute))?0:1); paint(); };
+    sBtn.onclick=()=>{ vset(inst.solo, Math.round(vget(inst.solo))?0:1); paint(); };
+    row.append(mBtn,sBtn); tog.append(row); strip.append(tog);
+    inst._muteBtn=mBtn; inst._soloBtn=sBtn;
+
+    const bow = document.createElement('div'); bow.className='section'; bow.innerHTML='<h4>BOW</h4>';
+    const bkg = document.createElement('div'); bkg.className='kgrid'; bow.append(bkg);
+    makeKnob(bkg, inst.pressure, 'Press');
+    makeKnob(bkg, inst.position, 'Pos');
+    makeKnob(bkg, inst.speed, 'Speed');
+    makeKnob(bkg, inst.rosin, 'Rosin');
+    strip.append(bow);
+
+    const body = document.createElement('div'); body.className='section'; body.innerHTML='<h4>BODY</h4>';
+    const bdg = document.createElement('div'); bdg.className='kgrid'; body.append(bdg);
+    makeKnob(bdg, inst.body, 'Body');
+    makeKnob(bdg, inst.bridge, 'Bridge');
+    strip.append(body);
+
+    const vib = document.createElement('div'); vib.className='section'; vib.innerHTML='<h4>VIBRATO</h4>';
+    const vkg = document.createElement('div'); vkg.className='kgrid'; vib.append(vkg);
+    makeKnob(vkg, inst.vrate, 'Rate', (v)=>Number(v).toFixed(1));
+    makeKnob(vkg, inst.vdepth, 'Depth');
+    strip.append(vib);
+
+    const snd = document.createElement('div'); snd.className='section'; snd.innerHTML='<h4>SENDS</h4>';
+    const skg = document.createElement('div'); skg.className='kgrid'; snd.append(skg);
+    makeKnob(skg, inst.send_rev, 'Rev', (v)=>Math.round(v*100)+'%');
+    makeKnob(skg, inst.send_cho, 'Cho', (v)=>Math.round(v*100)+'%');
+    makeKnob(skg, inst.send_del, 'Dly', (v)=>Math.round(v*100)+'%');
+    makeKnob(skg, inst.send_ech, 'Echo', (v)=>Math.round(v*100)+'%');
+    strip.append(snd);
+
+    mixer.append(strip);
+  });
+
+  // master
+  const master = document.createElement('div'); master.className='strip master';
+  master.innerHTML = `<h3 style="color:#f2c06a"><span>MASTER</span><span style="font-size:8px;color:#9c93a8">CH 5</span></h3>
+  <div style="display:flex;justify-content:center;margin:2px 0 4px;"><img src="icons/orchestra.png" alt="Master" style="width:42px;height:42px;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6));"></div>
+  <div class="subname">Main output</div>
+  <div style="margin-bottom:5px;height:38px;"></div>`;
+  const mvol = document.createElement('div');
+  mvol.style.margin = '2px 2px 6px';
+  mvol.innerHTML = `
+    <div style="display:flex;align-items:center;gap:4px;margin-bottom:4px;">
+      <span style="font-size:8px;color:#9c93a8;width:18px;">VOL</span>
+      <div style="flex:1;height:6px;background:#120e18;border:1px solid #3b3048;border-radius:3px;overflow:hidden;">
+        <i id="vol-master" style="display:block;height:100%;width:0%;background:#f2c06a;"></i>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:4px;">
+      <span style="font-size:8px;color:#9c93a8;width:18px;">PAN</span>
+      <div style="flex:1;height:6px;background:#120e18;border:1px solid #3b3048;border-radius:3px;position:relative;">
+        <div style="position:absolute;left:50%;top:-1px;bottom:-1px;width:1px;background:#6a6075;"></div>
+        <i id="pan-master" style="position:absolute;top:0;bottom:0;width:18%;left:41%;background:#f2c06a;border-radius:2px;"></i>
+      </div>
+    </div>`;
+  master.append(mvol);
+
+  const mkg = document.createElement('div'); mkg.className='kgrid'; master.append(mkg);
+  makeKnob(mkg, 'volume', 'Volume', (v)=>Math.round(v*100)+'%', true);
+  makeKnob(mkg, 'master_pan', 'Pan', (v)=> (v<-0.01?('L'+Math.round(Math.abs(v)*100)):(v>0.01?('R'+Math.round(v*100)):'C')), true);
+
+  const msp = document.createElement('div'); msp.className='section'; msp.innerHTML='<h4>&nbsp;</h4><div style="height:18px"></div>';
+  master.append(msp);
+
+  const mret = document.createElement('div'); mret.className='section'; mret.innerHTML='<h4>RETURNS</h4>';
+  const mrkg = document.createElement('div'); mrkg.className='kgrid'; mret.append(mrkg);
+  makeKnob(mrkg, 'room', 'Reverb', (v)=>Math.round(v*100)+'%');
+  makeKnob(mrkg, 'chorus_mix', 'Chorus', (v)=>Math.round(v*100)+'%');
+  makeKnob(mrkg, 'delay_mix', 'Delay', (v)=>Math.round(v*100)+'%');
+  makeKnob(mrkg, 'echo_mix', 'Echo', (v)=>Math.round(v*100)+'%');
+  master.append(mret);
+
+  const perf = document.createElement('div'); perf.className='section'; perf.innerHTML='<h4>PERF</h4>';
+  const pkg = document.createElement('div'); pkg.className='kgrid'; perf.append(pkg);
+  makeKnob(pkg, 'octave', 'Octave');
+  makeKnob(pkg, 'transpose', 'Transp');
+  makeKnob(pkg, 'attack', 'Attack');
+  makeKnob(pkg, 'release', 'Release');
+  master.append(perf);
+  mixer.append(master);
+
+  // Effects tab
+  const fxGrid = $('fxGrid');
+  function fxCard(title, desc, items) {
+    const card = document.createElement('div'); card.className='fxunit';
+    card.innerHTML = `<h3>${title}</h3><div class="desc">${desc}</div>`;
+    const kg = document.createElement('div'); kg.className='kgrid'; card.append(kg);
+    items.forEach(([id,label,fmt]) => makeKnob(kg, id, label, fmt, true));
+    fxGrid.append(card);
+  }
+  fxCard('REVERB (Send / Return)', 'Send = Room. Return shaping = decay and damping.', [
+    ['room','Send (Room)', (v)=>Math.round(v*100)+'%'], ['rv_decay','Decay'], ['rv_damp','Damping']
+  ]);
+  fxCard('CHORUS (Send / Return)', 'Stereo chorus send with rate and depth return shaping.', [
+    ['chorus_mix','Send (Mix)', (v)=>Math.round(v*100)+'%'], ['chorus_rate','Rate'], ['chorus_depth','Depth']
+  ]);
+  fxCard('DELAY (Send / Return)', 'Clean stereo delay send with time and feedback returns.', [
+    ['delay_mix','Send (Mix)', (v)=>Math.round(v*100)+'%'], ['delay_time','Time'], ['delay_fb','Feedback']
+  ]);
+  fxCard('ECHO (Send / Return)', 'Two-tap echo send with spacing and feedback returns.', [
+    ['echo_mix','Send (Mix)', (v)=>Math.round(v*100)+'%'], ['echo_time','Time'], ['echo_fb','Feedback']
+  ]);
+
+  // Chords
+  const chordNames = ["BITONAL C","DIM SEVENTH","G7 SHARP NINE","ALTERED A","ELEVENTH C","POLY D","OCTATONIC E","B TRITONE","F SPLIT","C SHARP BITE","BB / C SHARP","AB POLYCHORD","E / F CLUSTER","D DIM STACK","B / C SEMITONE","C DIM POLY"];
+  const chords = $('chords');
+  chordNames.forEach((name, i) => {
+    const b = document.createElement('button'); b.className='chord';
+    b.innerHTML = `<small>${i+1}</small>${name}`;
+    b.onclick = () => { vibe.send([0x28, i]); b.classList.add('hit'); setTimeout(()=>b.classList.remove('hit'), 160); };
+    chords.append(b);
+  });
+  function plainKnob(container, id) {
+    const p = byId(id); if (!p) return;
+    container.innerHTML = '';
+    const knob = document.createElement('div'); knob.className='knob big'; const ptr=document.createElement('i'); knob.append(ptr);
+    container.append(knob);
+    const out = $(id==='chord_dur'?'chordDurVal':'chordVelVal');
+    function setRot(v){ const t=(v-p.min)/(p.max-p.min||1); knob.style.setProperty('--rot', (-135+Math.max(0,Math.min(1,t))*270)+'deg'); out.textContent = fmtVal(p,v)+(p.unit?(' '+p.unit):''); }
+    function setVal(v){ v=Math.max(p.min,Math.min(p.max,v)); if(p.steps>1) v=Math.round(v); vset(id,v); setRot(v); }
+    let drag=null;
+    knob.addEventListener('pointerdown',(e)=>{ e.preventDefault(); knob.setPointerCapture(e.pointerId); drag={y:e.clientY,v:vget(id)}; });
+    knob.addEventListener('pointermove',(e)=>{ if(!drag) return; const range=p.max-p.min; const step=p.steps>1?1:range/200; setVal(drag.v + (drag.y-e.clientY)*step); });
+    const endp = ()=>{ drag=null; };
+    knob.addEventListener('pointerup',endp); knob.addEventListener('pointercancel',endp);
+    knobs.push({p,setRot,isKnob:true}); setRot(vget(id));
+  }
+  plainKnob($('chordDurKnob'),'chord_dur');
+  plainKnob($('chordVelKnob'),'chord_vel');
+
+  // Piano
+  const piano = $('piano');
+  const noteNames = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  let baseOct = 4;
+  const held = new Map();
+  function buildPiano() {
+    piano.innerHTML = '';
+    const start = 12 * (baseOct + 1);
+    const whites = [];
+    for (let n=start; n<start+21; n++) { if (!noteNames[n%12].includes('#')) whites.push(n); }
+    const totalWhites = whites.length;
+    let wi=0;
+    for (let n=start; n<start+21; n++) {
+      if (!noteNames[n%12].includes('#')) {
+        const k = document.createElement('div'); k.className='white'; k.dataset.note=n;
+        const lab = document.createElement('label'); lab.textContent = noteNames[n%12] + (Math.floor(n/12)-1); k.append(lab);
+        k.style.width = (100/totalWhites)+'%'; piano.append(k); wi++;
+      }
+    }
+    wi=0;
+    for (let n=start; n<start+21; n++) {
+      if (!noteNames[n%12].includes('#')) { wi++; continue; }
+      const k = document.createElement('div'); k.className='black'; k.dataset.note=n;
+      k.style.left = ((wi/totalWhites)*100)+'%'; piano.append(k);
+    }
+  }
+  buildPiano();
+  function keyEl(note){ return piano.querySelector('[data-note="'+note+'"]'); }
+  function press(pid, note){ if(held.get(pid)===note) return; release(pid); held.set(pid,note); const k=keyEl(note); if(k) k.classList.add('down'); vibe.note(note, 0.85); }
+  function release(pid){ const note=held.get(pid); if(note===undefined) return; held.delete(pid); const k=keyEl(note); if(k) k.classList.remove('down'); vibe.note(note, 0); }
+  function keyAt(x,y){ const el=document.elementFromPoint(x,y); return el && el.closest ? el.closest('[data-note]') : null; }
+  piano.addEventListener('pointerdown', (e)=>{ const k=keyAt(e.clientX,e.clientY); if(!k) return; e.preventDefault(); if(k.setPointerCapture) k.setPointerCapture(e.pointerId); press(e.pointerId, Number(k.dataset.note)); });
+  piano.addEventListener('pointermove', (e)=>{ if(!held.has(e.pointerId)) return; const k=keyAt(e.clientX,e.clientY); if(k) press(e.pointerId, Number(k.dataset.note)); });
+  const end = (e)=>release(e.pointerId);
+  piano.addEventListener('pointerup', end); piano.addEventListener('pointercancel', end);
+  window.addEventListener('pointerup', end);
+  window.addEventListener('blur', ()=>{ for(const id of [...held.keys()]) release(id); });
+  const keyMap = { z:0,s:1,x:2,d:3,c:4,v:5,g:6,b:7,h:8,n:9,j:10,m:11,',':12,q:12,'2':13,w:14,'3':15,e:16,r:17,'5':18,t:19,'6':20,y:21,'7':22,u:23,i:24 };
+  const downKeys = new Map();
+  window.addEventListener('keydown', (e)=>{
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = (document.activeElement && document.activeElement.tagName) || '';
+    if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.key === 'ArrowLeft') { baseOct = Math.max(1, baseOct-1); buildPiano(); return; }
+    if (e.key === 'ArrowRight') { baseOct = Math.min(7, baseOct+1); buildPiano(); return; }
+    const off = keyMap[e.key.toLowerCase()]; if (off === undefined) return;
+    const note = 12*(baseOct+1) + off; if (note>127) return;
+    e.preventDefault(); downKeys.set(e.key.toLowerCase(), note);
+    const k=keyEl(note); if(k) k.classList.add('down'); vibe.note(note, 0.85);
+  });
+  window.addEventListener('keyup', (e)=>{
+    const note = downKeys.get(e.key.toLowerCase()); if (note===undefined) return;
+    downKeys.delete(e.key.toLowerCase()); const k=keyEl(note); if(k) k.classList.remove('down'); vibe.note(note, 0);
+  });
+
+  function paint() {
+    $('chairSelect').value = String(Math.round(vget('chair')));
+    instruments.forEach((inst, idx) => {
+      $( 'sub-'+idx ).textContent = (byId(inst.preset).choices[Math.round(vget(inst.preset))] || '');
+      inst._muteBtn.classList.toggle('on', Math.round(vget(inst.mute))===1);
+      inst._soloBtn.classList.toggle('on', Math.round(vget(inst.solo))===1);
+      const vol = Math.max(0, Math.min(1, vget(inst.level)));
+      const pan = Math.max(-1, Math.min(1, vget(inst.pan)));
+      const volEl = $('vol-'+idx); if (volEl) volEl.style.width = (vol*100)+'%';
+      const panEl = $('pan-'+idx); if (panEl) { const w = 18; panEl.style.width = w+'%'; panEl.style.left = ((pan + 1) / 2 * (100 - w)) + '%'; }
+    });
+    const mv = Math.max(0, Math.min(1.2, vget('volume')));
+    const mvel = $('vol-master'); if (mvel) mvel.style.width = ((mv/1.2)*100)+'%';
+    const mp = Math.max(-1, Math.min(1, vget('master_pan')));
+    const mpel = $('pan-master'); if (mpel) { const w=18; mpel.style.width = w+'%'; mpel.style.left = ((mp + 1) / 2 * (100 - w)) + '%'; }
+    for (const k of knobs) {
+      if (!k) continue;
+      const v = vget(k.p.id);
+      if (k.isSelect) { if (k.sel) k.sel.value = String(Math.round(v)); }
+      else if (k.isKnob) { k.setRot(v); }
+    }
+  }
   vibe.onValues(paint);
   paint();
 
   vibe.onData(bytes => {
     try {
       const s = JSON.parse(new TextDecoder().decode(bytes));
-      document.getElementById('status').textContent =
-        s.slot + ' / ' + s.style + ' · ' + s.page + ' · pads ' + s.pads + ' · ' +
-        s.voices + ' voices / ' + s.strings + ' strings · ' + s.presets.join(', ') +
-        (s.demo === '1' ? ' · DEMO' : '');
-    } catch (e) { /* a status frame we do not understand: ignore */ }
+      $('status').textContent = `${s.slot} / ${s.style} | ${s.page} | ${s.voices} voices | patches: ${s.presets.join(' · ')}${s.demo==='1' ? ' | DEMO' : ''}`;
+      // master L/R meters removed
+    } catch (e) {}
   });
   vibe.send([0x20]);
 })();

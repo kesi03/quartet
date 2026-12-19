@@ -11,6 +11,6 @@ if [ -f scripts/fetch-sdk.sh ]; then
 fi
 
 sh sdk/tools/build.sh ../firmware/quartet
-python3 scripts/package.py
+python scripts/package.py
 node sdk/tools/vibe-check.mjs sdk/build/quartet.wasm \
   --manifest firmware/quartet/firmware.json --seconds 5

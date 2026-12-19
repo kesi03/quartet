@@ -50,14 +50,15 @@ typedef struct {
 
 typedef struct {
   float volume;
-  float pressure;             /* master bow pressure, 0..1 */
-  float position;             /* bow position trim, 0..1 */
-  float speed;                /* master bow speed, 0..1 */
-  float rosin;                /* rosin noise, 0..1 */
-  float vib_rate;             /* Hz */
-  float vib_depth;            /* 0..1 */
-  float body;                 /* body resonator mix, 0..1 */
-  float bridge;               /* bridge formant emphasis, 0..1 */
+  float master_pan;           /* master pan -1..+1 */
+  float pressure[QT_CHAIRS];  /* per-chair bow pressure, 0..1 */
+  float position[QT_CHAIRS];  /* per-chair bow position, 0..1 */
+  float speed[QT_CHAIRS];     /* per-chair bow speed, 0..1 */
+  float rosin[QT_CHAIRS];     /* per-chair rosin noise, 0..1 */
+  float vib_rate[QT_CHAIRS];  /* per-chair Hz */
+  float vib_depth[QT_CHAIRS]; /* per-chair 0..1 */
+  float body[QT_CHAIRS];      /* per-chair body mix, 0..1 */
+  float bridge[QT_CHAIRS];    /* per-chair bridge emphasis, 0..1 */
   float room;                 /* reverb send, 0..1 */
   float rv_decay;             /* reverb feedback, 0..1 */
   float rv_damp;              /* reverb HF damping, 0..1 */
@@ -75,7 +76,12 @@ typedef struct {
   float attack;               /* seconds */
   float release;              /* seconds */
   float level[QT_CHAIRS];     /* per-chair mixing level */
-  int   preset[QT_CHAIRS];    /* preset index for each chair */
+  float pan[QT_CHAIRS];       /* per-chair pan -1..+1 */
+  float send_rev[QT_CHAIRS];  /* per-chair reverb send */
+  float send_cho[QT_CHAIRS];  /* per-chair chorus send */
+  float send_del[QT_CHAIRS];  /* per-chair delay send */
+  float send_ech[QT_CHAIRS];  /* per-chair echo send */
+  int   preset[QT_CHAIRS];    /* preset index within that chair's bank */
   int   style[QT_CHAIRS];     /* articulation index for each chair */
 } qt_ctrl;
 
@@ -87,8 +93,10 @@ void  qt_bowed_all_off(void);
 void  qt_bowed_render(float *out_l, float *out_r, int n);
 int   qt_bowed_voices(void);
 int   qt_bowed_strings(void);
-const qt_preset *qt_preset_at(int i);
+const qt_preset *qt_preset_at(int bank, int i);
 
-#define QT_PRESET_COUNT 8
+#define QT_BANKS 4
+#define QT_PRESETS_PER_BANK 40
+#define QT_PRESET_COUNT QT_PRESETS_PER_BANK
 
 #endif
